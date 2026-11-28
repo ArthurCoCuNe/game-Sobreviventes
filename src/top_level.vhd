@@ -29,6 +29,13 @@ architecture estrutural of main is
     signal player_x   : std_logic_vector(9 downto 0);
     signal player_y   : std_logic_vector(9 downto 0);
 
+    -- Sinais das moedas e do placar
+    signal coins_active : std_logic_vector(NUM_ITEMS-1 downto 0);
+    signal coins_x      : array_coord_itens;
+    signal coins_y      : array_coord_itens;
+    signal score_bcd    : std_logic_vector(4*SCORE_DIGITS-1 downto 0);
+    signal score_on     : std_logic;
+
 begin
 
     -- 1. Divisor de Clock (50 MHz -> pulso de 25 MHz)
@@ -78,15 +85,42 @@ begin
             player_y   => player_y
         );
 
-    -- 5. Gerador Gráfico Primitivo (Apenas fundo + bloco do jogador)
+    -- 5. Módulo de Moedas (nascimento periódico, coleta e pontuação)
+    inst_moedas: entity work.modulo_moedas
+        port map (
+            clk          => Clock,
+            reset        => Reset,
+            frame_tick   => frame_tick,
+            player_x     => player_x,
+            player_y     => player_y,
+            coins_active => coins_active,
+            coins_x      => coins_x,
+            coins_y      => coins_y,
+            score_bcd    => score_bcd
+        );
+
+    -- 6. Placar em 7 segmentos (canto superior esquerdo)
+    inst_placar: entity work.modulo_placar
+        port map (
+            pixel_x   => pixel_x,
+            pixel_y   => pixel_y,
+            score_bcd => score_bcd,
+            score_on  => score_on
+        );
+
+    -- 7. Gerador Gráfico (fundo + jogador + moedas + placar)
     inst_gerador_grafico: entity work.gerador_grafico
         port map (
-            video_on => video_on,
-            pixel_x  => pixel_x,
-            pixel_y  => pixel_y,
-            player_x => player_x,
-            player_y => player_y,
-            rgb      => RGB
+            video_on     => video_on,
+            pixel_x      => pixel_x,
+            pixel_y      => pixel_y,
+            player_x     => player_x,
+            player_y     => player_y,
+            coins_active => coins_active,
+            coins_x      => coins_x,
+            coins_y      => coins_y,
+            score_on     => score_on,
+            rgb          => RGB
         );
 
 end estrutural;
