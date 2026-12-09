@@ -9,7 +9,10 @@ entity main is
         decb   : in  std_logic_vector(3 downto 0); -- Direita, Esquerda, Cima, Baixo
         h_sync : out std_logic;
         v_sync : out std_logic;
-        RGB    : out std_logic_vector(2 downto 0)
+        -- DAC VGA de 12 bits da placa (4 bits por canal, bit 3 = mais significativo)
+        VGA_R  : out std_logic_vector(3 downto 0);
+        VGA_G  : out std_logic_vector(3 downto 0);
+        VGA_B  : out std_logic_vector(3 downto 0)
     );
 end main;
 
@@ -35,6 +38,15 @@ architecture estrutural of main is
     signal coins_y      : array_coord_itens;
     signal score_bcd    : std_logic_vector(4*SCORE_DIGITS-1 downto 0);
     signal score_on     : std_logic;
+
+    -- Sinais dos inimigos
+    signal enemies_active : std_logic_vector(NUM_INIMIGOS-1 downto 0);
+    signal enemies_x      : array_coord_inim;
+    signal enemies_y      : array_coord_inim;
+    signal coins_kill     : std_logic_vector(NUM_ITEMS-1 downto 0);
+
+    -- Cor de 3 bits (1 por canal) gerada pelo gerador gráfico
+    signal rgb : std_logic_vector(2 downto 0);
 
 begin
 
@@ -93,13 +105,31 @@ begin
             frame_tick   => frame_tick,
             player_x     => player_x,
             player_y     => player_y,
+            coins_kill   => coins_kill,
             coins_active => coins_active,
             coins_x      => coins_x,
             coins_y      => coins_y,
             score_bcd    => score_bcd
         );
 
-    -- 6. Placar em 7 segmentos (canto superior esquerdo)
+    -- 6. Módulo de Inimigos (perseguição, colisão com moedas e entre si)
+    inst_inimigos: entity work.modulo_inimigos
+        port map (
+            clk            => Clock,
+            reset          => Reset,
+            frame_tick     => frame_tick,
+            player_x       => player_x,
+            player_y       => player_y,
+            coins_active   => coins_active,
+            coins_x        => coins_x,
+            coins_y        => coins_y,
+            enemies_active => enemies_active,
+            enemies_x      => enemies_x,
+            enemies_y      => enemies_y,
+            coins_kill     => coins_kill
+        );
+
+    -- 7. Placar em 7 segmentos (canto superior esquerdo)
     inst_placar: entity work.modulo_placar
         port map (
             pixel_x   => pixel_x,
@@ -108,19 +138,30 @@ begin
             score_on  => score_on
         );
 
-    -- 7. Gerador Gráfico (fundo + jogador + moedas + placar)
+    -- 8. Gerador Gráfico (fundo + HUD + moedas + jogador + inimigos + placar)
     inst_gerador_grafico: entity work.gerador_grafico
         port map (
-            video_on     => video_on,
-            pixel_x      => pixel_x,
-            pixel_y      => pixel_y,
-            player_x     => player_x,
-            player_y     => player_y,
-            coins_active => coins_active,
-            coins_x      => coins_x,
-            coins_y      => coins_y,
-            score_on     => score_on,
-            rgb          => RGB
+            video_on       => video_on,
+            pixel_x        => pixel_x,
+            pixel_y        => pixel_y,
+            player_x       => player_x,
+            player_y       => player_y,
+            coins_active   => coins_active,
+            coins_x        => coins_x,
+            coins_y        => coins_y,
+            enemies_active => enemies_active,
+            enemies_x      => enemies_x,
+            enemies_y      => enemies_y,
+            score_on       => score_on,
+            rgb            => rgb
         );
+
+    -- 9. Extensão de sinal 3 bits -> 12 bits
+    -- Cada canal continua ligado/desligado (8 cores), mas agora aciona os 4
+    -- resistores do DAC da placa: '1' vira "1111" (intensidade máxima) em vez
+    -- de usar só o bit mais significativo (que dava cerca de metade do brilho).
+    VGA_R <= (others => rgb(2));
+    VGA_G <= (others => rgb(1));
+    VGA_B <= (others => rgb(0));
 
 end estrutural;
