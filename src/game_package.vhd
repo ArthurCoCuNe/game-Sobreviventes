@@ -8,7 +8,7 @@ package game_package is
     constant PLAYER_SIZE   : integer := 16; -- Tamanho da nave em pixels
     constant VELOCIDADE    : integer := 4;  -- Pixels por frame_tick
     
-    constant NUM_ASTEROIDS : integer := 10; -- Quantidade máxima de asteroides
+    constant NUM_INIMIGOS  : integer := 4;  -- Quantidade máxima de inimigos simultâneos
     constant NUM_ITEMS     : integer := 4;  -- Quantidade de objetivos a coletar
 
     -- MOEDAS E PLACAR
@@ -19,9 +19,19 @@ package game_package is
     constant SCORE_DIGITS      : integer := 4;   -- Dígitos decimais do placar (0 a 9999)
     constant COIN_MIN_DIST     : integer := 40;  -- Distância mínima entre moedas (pixels) para evitar sobreposição ou proximidade
 
+    -- INIMIGOS
+
+    constant ENEMY_SIZE            : integer := 14;  -- Lado do inimigo (quadrado) em pixels
+    constant ENEMY_SPAWN_FRAMES    : integer := 180; -- Intervalo entre inimigos (180 frames = 3 s a 60 Hz)
+    constant ENEMY_MIN_DIST_PLAYER : integer := 150; -- Distância mínima do jogador ao nascer (pixels)
+    -- Velocidade do inimigo = VELOCIDADE * ENEMY_VEL_NUM / ENEMY_VEL_DEN (2/3 da do jogador).
+    -- Com VELOCIDADE = 4, o inimigo anda 8 px a cada 3 frames (passos 2, 3, 3).
+    constant ENEMY_VEL_NUM         : integer := 2;
+    constant ENEMY_VEL_DEN         : integer := 3;
+
     -- DEFINIÇÃO DOS TIPOS (ARRAYS)
 
     type array_coord_itens is array (0 to NUM_ITEMS-1) of std_logic_vector(9 downto 0);
-    type array_coord_ast   is array (0 to NUM_ASTEROIDS-1) of std_logic_vector(9 downto 0);
+    type array_coord_inim  is array (0 to NUM_INIMIGOS-1) of std_logic_vector(9 downto 0);
 
 end game_package;
