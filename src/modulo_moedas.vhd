@@ -10,6 +10,7 @@ use work.game_package.all; -- COIN_SIZE, NUM_ITEMS, HUD_HEIGHT, SCORE_DIGITS, CO
 --   * Lógica anti-sobreposição: impede moedas de nascerem coladas ou sobrepostas
 --     (respeita COIN_MIN_DIST) e impede nascer sobre o jogador.
 --   * Posição fixa: moedas ativas NUNCA trocam de lugar até serem coletadas.
+--   * Moedas destruídas por inimigos (entrada coins_kill) somem sem pontuar.
 --   * Processos separados (conforme orientação do professor):
 --       1. proc_lfsr: gerador pseudoaleatório (50 MHz).
 --       2. proc_geracao_moedas: spawn, temporizador, posicionamento e colisão.
@@ -29,6 +30,10 @@ entity modulo_moedas is
         -- Posição atual do jogador (vinda do modulo_movimento)
         player_x     : in  std_logic_vector(9 downto 0);
         player_y     : in  std_logic_vector(9 downto 0);
+
+        -- Moedas destruídas por inimigos (vindo do modulo_inimigos).
+        -- Bit j = '1' desativa a moeda j SEM somar ponto no placar.
+        coins_kill   : in  std_logic_vector(NUM_ITEMS-1 downto 0);
 
         -- Saídas para o Gerador Gráfico
         coins_active : out std_logic_vector(NUM_ITEMS-1 downto 0);
@@ -125,12 +130,13 @@ begin
             if frame_tick = '1' then
                 px := to_integer(unsigned(player_x));
                 py := to_integer(unsigned(player_y));
-                novo_ativo := active_reg;
+                -- Moedas destruídas por inimigos saem antes da coleta (não pontuam)
+                novo_ativo := active_reg and not coins_kill;
 
                 -- 1) Coleta: detecta colisão do jogador com qualquer moeda ativa
                 coletou := false;
                 for i in 0 to NUM_ITEMS-1 loop
-                    if (not coletou) and active_reg(i) = '1' and
+                    if (not coletou) and novo_ativo(i) = '1' and
                        px < x_reg(i) + COIN_SIZE and x_reg(i) < px + PLAYER_SIZE and
                        py < y_reg(i) + COIN_SIZE and y_reg(i) < py + PLAYER_SIZE then
                         novo_ativo(i)  := '0';
@@ -206,6 +212,10 @@ begin
                 end if;
 
                 active_reg <= novo_ativo;
+            else
+                -- O pulso coins_kill normalmente chega 1 ciclo depois do frame_tick
+                -- (é registrado pelo modulo_inimigos): remove a moeda imediatamente
+                active_reg <= active_reg and not coins_kill;
             end if;
         end if;
     end process;
