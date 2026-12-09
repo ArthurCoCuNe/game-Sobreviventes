@@ -15,6 +15,7 @@ architecture sim of modulo_moedas_tb is
     signal frame_tick   : std_logic := '0';
     signal player_x     : std_logic_vector(9 downto 0) := (others => '0');
     signal player_y     : std_logic_vector(9 downto 0) := (others => '0');
+    signal coins_kill   : std_logic_vector(NUM_ITEMS-1 downto 0) := (others => '0');
     signal coins_active : std_logic_vector(NUM_ITEMS-1 downto 0);
     signal coins_x      : array_coord_itens;
     signal coins_y      : array_coord_itens;
@@ -42,6 +43,7 @@ begin
             frame_tick   => frame_tick,
             player_x     => player_x,
             player_y     => player_y,
+            coins_kill   => coins_kill,
             coins_active => coins_active,
             coins_x      => coins_x,
             coins_y      => coins_y,
@@ -181,6 +183,26 @@ begin
         -- Confere que agora as 4 estão novamente ativas e sem sobreposição
         assert qtd_ativas(coins_active) = 4 report "ERRO: slot 2 nao foi reposto" severity error;
         checar_distancias;
+
+        -- 3b) Moeda destruida por inimigo (coins_kill): some SEM pontuar
+        wait until rising_edge(clk);
+        coins_kill(1) <= '1';
+        wait until rising_edge(clk);
+        coins_kill(1) <= '0';
+        wait until rising_edge(clk);
+        assert coins_active(1) = '0'
+            report "ERRO: moeda 1 nao sumiu com coins_kill" severity error;
+        assert coins_active(0) = '1' and coins_active(2) = '1' and coins_active(3) = '1'
+            report "ERRO: coins_kill desativou moedas erradas" severity error;
+        assert score_bcd = x"0001"
+            report "ERRO: moeda destruida por inimigo nao pode pontuar" severity error;
+
+        -- O slot 1 deve ser reposto normalmente
+        while coins_active(1) = '0' loop
+            frame;
+            checar_limites;
+            checar_distancias;
+        end loop;
 
         -- 4) Coleta de todas as moedas até 12 pontos (testa o BCD e dezenas)
         for p in 2 to 12 loop
