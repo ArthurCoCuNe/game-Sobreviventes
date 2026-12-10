@@ -9,11 +9,13 @@ use work.game_package.all;
 --     * inimigos sempre dentro da área jogável (nunca entram no HUD);
 --     * dois inimigos ativos nunca ficam encostados (se encostam, somem);
 --     * nenhum inimigo ativo fica em cima de moeda ativa;
+--     * nenhum inimigo ativo fica sobreposto ao jogador (ao colidir, some e
+--       dispara o pulso player_hit de 1 ciclo);
 --     * nascimento sempre na borda e longe do jogador;
 --     * velocidade: no máximo PASSO_MAX px por frame e exatamente 8 px a cada
 --       3 frames quando o alvo está longe (2/3 dos 12 px do jogador).
---   Cenários: enche os 4 slots, inimigos colidem entre si, inimigo destrói
---   moeda (coins_kill), jogador escondido no HUD e reset.
+--   Cenários: enche os 4 slots, colisões com jogador (player_hit) e entre si,
+--   inimigo destrói moeda (coins_kill), jogador escondido no HUD e reset.
 -- =============================================================================
 entity modulo_inimigos_tb is
 end entity modulo_inimigos_tb;
@@ -41,10 +43,14 @@ architecture sim of modulo_inimigos_tb is
     signal enemies_x      : array_coord_inim;
     signal enemies_y      : array_coord_inim;
     signal coins_kill     : std_logic_vector(NUM_ITEMS-1 downto 0);
+    signal player_hit     : std_logic;
 
-    -- Captura o pulso de 1 ciclo de coins_kill
-    signal kill_visto : std_logic_vector(NUM_ITEMS-1 downto 0) := (others => '0');
-    signal limpa_kill : std_logic := '0';
+    -- Captura os pulsos de 1 ciclo de coins_kill e player_hit
+    signal kill_visto     : std_logic_vector(NUM_ITEMS-1 downto 0) := (others => '0');
+    signal limpa_kill     : std_logic := '0';
+    signal hit_visto      : std_logic := '0';
+    signal hit_ciclos     : integer   := 0;
+    signal limpa_hit      : std_logic := '0';
 
     signal fim : boolean := false;
 
@@ -84,7 +90,8 @@ begin
             enemies_active => enemies_active,
             enemies_x      => enemies_x,
             enemies_y      => enemies_y,
-            coins_kill     => coins_kill
+            coins_kill     => coins_kill,
+            player_hit     => player_hit
         );
 
     proc_kill: process(clk)
@@ -94,6 +101,14 @@ begin
                 kill_visto <= (others => '0');
             else
                 kill_visto <= kill_visto or coins_kill;
+            end if;
+
+            if limpa_hit = '1' then
+                hit_visto  <= '0';
+                hit_ciclos <= 0;
+            elsif player_hit = '1' then
+                hit_visto  <= '1';
+                hit_ciclos <= hit_ciclos + 1;
             end if;
         end if;
     end process;
@@ -132,8 +147,11 @@ begin
 
         -- Invariantes que devem valer depois de qualquer frame
         procedure checar_invariantes is
-            variable xi, yi, xj, yj, cx, cy : integer;
+            variable xi, yi, xj, yj, cx, cy, px, py : integer;
         begin
+            px := int(player_x);
+            py := int(player_y);
+
             for i in 0 to NUM_INIMIGOS-1 loop
                 if enemies_active(i) = '1' then
                     xi := int(enemies_x(i));
@@ -141,6 +159,12 @@ begin
                     assert xi <= X_MAX and yi >= Y_MIN and yi <= Y_MAX
                         report "ERRO: inimigo " & integer'image(i) & " fora da area jogavel (" &
                                integer'image(xi) & "," & integer'image(yi) & ")"
+                        severity error;
+
+                    -- Nenhum inimigo ativo pode permanecer sobreposto ao jogador
+                    assert not (xi < px + PLAYER_SIZE and px < xi + ENEMY_SIZE and
+                                yi < py + PLAYER_SIZE and py < yi + ENEMY_SIZE)
+                        report "ERRO: inimigo " & integer'image(i) & " ativo sobreposto ao jogador"
                         severity error;
 
                     for j in i+1 to NUM_INIMIGOS-1 loop
@@ -272,8 +296,13 @@ begin
         wait until rising_edge(clk);
 
         assert qtd_ativos(enemies_active) = 0 report "ERRO: inimigos ativos apos reset" severity error;
+        assert player_hit = '0' report "ERRO: player_hit ativo apos reset" severity error;
 
-        -- 1) Enche os slots e deixa os inimigos convergirem e colidirem entre si
+        -- 1) Enche os slots e deixa os inimigos convergirem (colisões com jogador e entre si)
+        limpa_hit <= '1';
+        wait until rising_edge(clk);
+        limpa_hit <= '0';
+
         for f in 1 to 600 loop
             frame_checado;
             assert qtd_ativos(enemies_active) <= NUM_INIMIGOS
@@ -283,9 +312,12 @@ begin
         assert max_ativos = NUM_INIMIGOS
             report "ERRO: nunca chegou a " & integer'image(NUM_INIMIGOS) & " inimigos simultaneos" severity error;
         assert mortes > 0
-            report "ERRO: nenhum inimigo sumiu por colisao com outro inimigo" severity error;
+            report "ERRO: nenhum inimigo sumiu por colisao" severity error;
+        assert hit_visto = '1'
+            report "ERRO: nenhum inimigo disparou player_hit ao alcancar o jogador" severity error;
         report "Fase 1: nascimentos = " & integer'image(nascimentos) &
-               ", mortes por colisao = " & integer'image(mortes) severity note;
+               ", mortes = " & integer'image(mortes) &
+               ", hits no jogador = " & integer'image(hit_ciclos) severity note;
 
         -- 2) Inimigo encosta numa moeda: os dois somem (coins_kill)
         for tentativa in 1 to 3 loop
@@ -334,13 +366,53 @@ begin
             rastrear;
         end loop;
 
-        -- 3) Jogador entra no HUD (canto 0,0): inimigos não podem entrar no HUD
+        -- 2b) Colisão direta inimigo x jogador: valida pulso único de 1 ciclo em player_hit
+        achou := false;
+        while not achou loop
+            for i in 0 to NUM_INIMIGOS-1 loop
+                if enemies_active(i) = '1' and not achou then
+                    alvo  := i;
+                    achou := true;
+                end if;
+            end loop;
+            if not achou then
+                frame_checado;
+            end if;
+        end loop;
+
+        -- Move o jogador para encostar exatamente no inimigo escolhido
+        sx := int(enemies_x(alvo));
+        sy := int(enemies_y(alvo));
+        player_x <= slv10(sx);
+        player_y <= slv10(sy);
+        reinicia_rastreio;
+        limpa_hit <= '1';
+        wait until rising_edge(clk);
+        limpa_hit <= '0';
+
+        frame;
+
+        assert hit_visto = '1' and hit_ciclos = 1
+            report "ERRO: player_hit deveria pulsar exatamente 1 ciclo na colisao (ciclos=" &
+                   integer'image(hit_ciclos) & ")" severity error;
+        assert enemies_active(alvo) = '0' or
+               abs(int(enemies_x(alvo)) - sx) > PASSO_MAX or abs(int(enemies_y(alvo)) - sy) > PASSO_MAX
+            report "ERRO: inimigo que atingiu o jogador continuou ativo" severity error;
+        checar_invariantes;
+        rastrear;
+
+        -- 3) Jogador entra no HUD (canto 0,0): inimigos não podem entrar no HUD nem acertar o jogador
         player_x <= slv10(0);
         player_y <= slv10(0);
         reinicia_rastreio;
+        limpa_hit <= '1';
+        wait until rising_edge(clk);
+        limpa_hit <= '0';
         for f in 1 to 300 loop
             frame_checado;
         end loop;
+        assert hit_visto = '0'
+            report "ERRO: player_hit disparou enquanto jogador estava fora da area jogavel (HUD)" severity error;
 
         -- 4) Jogador no canto inferior direito
         player_x <= slv10(639 - PLAYER_SIZE);
@@ -360,6 +432,8 @@ begin
         wait until rising_edge(clk);
         assert qtd_ativos(enemies_active) = 0
             report "ERRO: reset nao limpou os inimigos" severity error;
+        assert player_hit = '0'
+            report "ERRO: reset nao zerou player_hit" severity error;
 
         report "Testbench do modulo de inimigos finalizado." severity note;
         fim <= true;
