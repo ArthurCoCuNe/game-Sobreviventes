@@ -3,21 +3,8 @@ use IEEE.STD_LOGIC_1164.ALL;
 use IEEE.NUMERIC_STD.ALL;
 use work.game_package.all;
 
--- =============================================================================
--- Testbench do modulo_fsm (Transições de Estados)
---   Valida todo o diagrama de transições da máquina de estados principal:
---     1. Reset inicial coloca a FSM em ST_INICIO com jogo_ativo = '0'.
---     2. ST_INICIO -> ST_JOGANDO mediante borda de subida em btn_reset;
---        segurar btn_reset pressionado não gera disparos múltiplos.
---     3. ST_JOGANDO -> ST_INICIO mediante novo toque manual em btn_reset.
---     4. ST_JOGANDO -> ST_WIN ao atingir SCORE_VITORIA (100 pontos = x"0100"),
---        garantindo que 99 pontos (x"0099") ainda mantém ST_JOGANDO.
---     5. ST_WIN -> ST_INICIO apenas com novo toque em btn_reset.
---     6. ST_JOGANDO -> ST_GAME_OVER ao perder todas as VIDAS_INICIAIS.
---     7. ST_GAME_OVER -> ST_INICIO apenas com novo toque em btn_reset.
---     8. Prioridade em ST_JOGANDO: btn_reset > derrota > vitória.
---     9. Reset assíncrono devolve qualquer estado para ST_INICIO.
--- =============================================================================
+-- Testbench da modulo_fsm: valida transicoes entre ST_INICIO, ST_JOGANDO,
+-- ST_GAME_OVER e ST_WIN, prioridades e reset.
 entity modulo_fsm_tb is
 end entity modulo_fsm_tb;
 
@@ -110,9 +97,7 @@ begin
         end procedure;
 
     begin
-        -- =====================================================================
         -- 1. Reset inicial -> ST_INICIO
-        -- =====================================================================
         reset      <= '1';
         btn_reset  <= '0';
         score_bcd  <= x"0000";
@@ -126,9 +111,7 @@ begin
         assert estado_atual = ST_INICIO and jogo_ativo = '0'
             report "ERRO 1b: FSM deveria permanecer em ST_INICIO apos soltar reset" severity error;
 
-        -- =====================================================================
         -- 2. ST_INICIO -> ST_JOGANDO (segurando btn_reset por varios ciclos)
-        -- =====================================================================
         btn_reset <= '1';
         for i in 1 to 6 loop
             tick_clk(1);
@@ -140,16 +123,12 @@ begin
         assert estado_atual = ST_JOGANDO and jogo_ativo = '1'
             report "ERRO 2b: esperado manter ST_JOGANDO ao soltar btn_reset" severity error;
 
-        -- =====================================================================
-        -- 3. ST_JOGANDO -> ST_INICIO (reset manual durante partida)
-        -- =====================================================================
+        -- 3. ST_JOGANDO -> ST_INICIO (reset manual)
         toque_btn_reset(4);
         assert estado_atual = ST_INICIO and jogo_ativo = '0'
             report "ERRO 3: toque em btn_reset durante ST_JOGANDO deveria voltar para ST_INICIO" severity error;
 
-        -- =====================================================================
         -- 4. ST_INICIO -> ST_JOGANDO -> ST_WIN (99 nao vence; 100 vence)
-        -- =====================================================================
         toque_btn_reset(2);
         assert estado_atual = ST_JOGANDO
             report "ERRO 4a: esperado ST_JOGANDO" severity error;
@@ -169,17 +148,13 @@ begin
         assert estado_atual = ST_WIN
             report "ERRO 4d: FSM saiu de ST_WIN sem toque em btn_reset" severity error;
 
-        -- =====================================================================
         -- 5. ST_WIN -> ST_INICIO via btn_reset
-        -- =====================================================================
         score_bcd <= x"0000";
         toque_btn_reset(3);
         assert estado_atual = ST_INICIO and jogo_ativo = '0'
             report "ERRO 5: esperado ST_INICIO ao sair de ST_WIN" severity error;
 
-        -- =====================================================================
         -- 6. ST_INICIO -> ST_JOGANDO -> ST_GAME_OVER (perder todas as vidas)
-        -- =====================================================================
         toque_btn_reset(2);
         assert estado_atual = ST_JOGANDO
             report "ERRO 6a: esperado ST_JOGANDO" severity error;
@@ -193,17 +168,12 @@ begin
         assert estado_atual = ST_GAME_OVER
             report "ERRO 6c: FSM saiu de ST_GAME_OVER sem toque em btn_reset" severity error;
 
-        -- =====================================================================
         -- 7. ST_GAME_OVER -> ST_INICIO via btn_reset
-        -- =====================================================================
         toque_btn_reset(3);
         assert estado_atual = ST_INICIO and jogo_ativo = '0'
             report "ERRO 7: esperado ST_INICIO ao sair de ST_GAME_OVER" severity error;
 
-        -- =====================================================================
-        -- 8. Prioridade em ST_JOGANDO: derrota tem prioridade sobre vitoria
-        --    quando o ultimo hit e o placar de vitoria coincidem no mesmo ciclo
-        -- =====================================================================
+        -- 8. Prioridade em ST_JOGANDO: derrota vence vitoria no mesmo ciclo
         toque_btn_reset(2);
         -- Reduz vidas ate restar exatamente 1 vida e espera invencibilidade acabar
         for k in 1 to VIDAS_INICIAIS - 1 loop
@@ -223,9 +193,7 @@ begin
         assert estado_atual = ST_GAME_OVER
             report "ERRO 8b: derrota deveria ter prioridade sobre vitoria no mesmo ciclo" severity error;
 
-        -- =====================================================================
         -- 9. Prioridade em ST_JOGANDO: btn_reset > derrota/vitoria
-        -- =====================================================================
         score_bcd <= x"0000";
         toque_btn_reset(2); -- ST_GAME_OVER -> ST_INICIO
         toque_btn_reset(2); -- ST_INICIO -> ST_JOGANDO
@@ -241,9 +209,7 @@ begin
         score_bcd <= x"0000";
         tick_clk(1);
 
-        -- =====================================================================
-        -- 10. Reset assincrono interrompe ST_JOGANDO e volta para ST_INICIO
-        -- =====================================================================
+        -- 10. Reset assincrono volta para ST_INICIO
         toque_btn_reset(2);
         assert estado_atual = ST_JOGANDO
             report "ERRO 10a: esperado ST_JOGANDO" severity error;

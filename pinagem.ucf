@@ -1,8 +1,8 @@
-# 1. Clock (Oscilador de 50 MHz - Spartan-3A/3AN Starter Kit UG334)
+# 1. Clock (50 MHz)
 NET "Clock" LOC = "E12" | IOSTANDARD = LVCMOS33 ;
 NET "Clock" PERIOD = 20.0ns HIGH 50% ;
 
-# 2. Reset / Start (Botão central do Rotary Encoder - único botão de controle de estado)
+# 2. Reset / Start (botao central do Rotary Encoder)
 NET "Reset" LOC = "R13" | IOSTANDARD = LVCMOS33 | PULLDOWN ;
 
 # 3. Botões Direcionais (decb: 3=Direita, 2=Esquerda, 1=Cima, 0=Baixo)
@@ -15,8 +15,7 @@ NET "decb<0>" LOC = "T15" | IOSTANDARD = LVCMOS33 | PULLDOWN ;
 NET "h_sync" LOC = "C11" | IOSTANDARD = LVCMOS33 | DRIVE = 8 | SLEW = FAST ;
 NET "v_sync" LOC = "B11" | IOSTANDARD = LVCMOS33 | DRIVE = 8 | SLEW = FAST ;
 
-# 5. Cores VGA - DAC de 12 bits da Spartan-3A/3AN Starter Kit (UG334)
-#    O top level replica o bit de cada canal nos 4 pinos (continua com 8 cores).
+# 5. Cores VGA (4 bits por canal)
 NET "VGA_R<3>" LOC = "C8" | IOSTANDARD = LVCMOS33 | DRIVE = 8 | SLEW = FAST ;
 NET "VGA_R<2>" LOC = "B8" | IOSTANDARD = LVCMOS33 | DRIVE = 8 | SLEW = FAST ;
 NET "VGA_R<1>" LOC = "B3" | IOSTANDARD = LVCMOS33 | DRIVE = 8 | SLEW = FAST ;

@@ -3,19 +3,9 @@ use IEEE.STD_LOGIC_1164.ALL;
 use IEEE.NUMERIC_STD.ALL;
 use work.game_package.all; -- COIN_SIZE, NUM_ITEMS, HUD_HEIGHT, SCORE_DIGITS, COIN_MIN_DIST...
 
--- =============================================================================
--- modulo_moedas
---   * Gerador de moedas periódicas (quadrados COIN_SIZE x COIN_SIZE) em
---     posições pseudoaleatórias dentro da área visível jogável.
---   * Lógica anti-sobreposição: impede moedas de nascerem coladas ou sobrepostas
---     (respeita COIN_MIN_DIST) e impede nascer sobre o jogador.
---   * Posição fixa: moedas ativas NUNCA trocam de lugar até serem coletadas.
---   * Moedas destruídas por inimigos (entrada coins_kill) somem sem pontuar.
---   * Processos separados (conforme orientação do professor):
---       1. proc_lfsr: gerador pseudoaleatório (50 MHz).
---       2. proc_geracao_moedas: spawn, temporizador, posicionamento e colisão.
---       3. proc_placar: contador BCD desacoplado que reage a moeda_coletada.
--- =============================================================================
+-- modulo_moedas: gera moedas em posicoes pseudoaleatorias dentro da area jogavel,
+-- evita sobreposicao, trata coleta pelo jogador e atualiza o placar BCD.
+-- Moedas atingidas por inimigos (coins_kill) somem sem pontuar.
 entity modulo_moedas is
     generic (
         -- Intervalo (em frames) entre o nascimento de duas moedas.
@@ -51,8 +41,7 @@ architecture logica of modulo_moedas is
     constant X_MAX : integer := 639 - COIN_SIZE;              -- 631
     constant Y_MAX : integer := 479 - COIN_SIZE - HUD_HEIGHT; -- 439 (somado a HUD_HEIGHT depois)
 
-    -- Faixas separadas para X e Y: Y nunca passa de 479, então cabe em 9 bits
-    -- (evita flip-flops com bit 9 constante em '0', que o ISE avisa e remove)
+    -- Faixas separadas para X (0..639) e Y (0..479)
     type array_pos_x is array (0 to NUM_ITEMS-1) of integer range 0 to 639;
     type array_pos_y is array (0 to NUM_ITEMS-1) of integer range 0 to 479;
     type array_bcd   is array (0 to SCORE_DIGITS-1) of integer range 0 to 9;
@@ -72,7 +61,7 @@ architecture logica of modulo_moedas is
     -- Registradores do placar (BCD)
     signal digits         : array_bcd;
 
-    -- Função puramente sintetizável para checar se |a - b| < d
+    -- Checa se |a - b| < d
     function dist_menor(a, b, d : integer) return boolean is
     begin
         if a >= b then
@@ -84,10 +73,7 @@ architecture logica of modulo_moedas is
 
 begin
 
-    -------------------------------------------------------------------------
-    -- PROCESSO 1: LFSR (Gerador Pseudoaleatório)
-    -- Avança a cada ciclo de 50 MHz para máxima entropia.
-    -------------------------------------------------------------------------
+    -- LFSR pseudoaleatorio rodando a 50 MHz
     proc_lfsr: process(clk, reset)
     begin
         if reset = '1' then
@@ -97,15 +83,7 @@ begin
         end if;
     end process;
 
-    -------------------------------------------------------------------------
-    -- PROCESSO 2: Geração, Controle e Colisão das Moedas
-    -- * Atualiza a 60 Hz (frame_tick).
-    -- * Verifica colisão do jogador com moedas ativas e gera pulso de coleta.
-    -- * Nasce uma moeda por vez em slot vago caso haja vaga disponível.
-    -- * Rejeita posições que fiquem a menos de COIN_MIN_DIST de moedas já ativas
-    --   ou que colidam com a posição do próprio jogador.
-    -- * Mantém posições das moedas ativas estritamente inalteradas.
-    -------------------------------------------------------------------------
+    -- Geracao, colisao e coleta das moedas (60 Hz)
     proc_geracao_moedas: process(clk, reset)
         variable px, py         : integer range 0 to 1023;
         variable rx, ry         : integer range 0 to 1023;
@@ -220,11 +198,7 @@ begin
         end if;
     end process;
 
-    -------------------------------------------------------------------------
-    -- PROCESSO 3: Placar (Contador BCD isolado)
-    -- Processo desacoplado: aguarda pulso de moeda_coletada.
-    -- Incrementa os 4 dígitos BCD e satura em 9999.
-    -------------------------------------------------------------------------
+    -- Contador BCD do placar (incrementa em moeda_coletada e satura em 9999)
     proc_placar: process(clk, reset)
         variable vai_um     : boolean;
         variable pode_somar : boolean;

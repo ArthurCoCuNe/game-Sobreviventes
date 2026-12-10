@@ -66,9 +66,7 @@ begin
     px <= to_integer(unsigned(pixel_x));
     py <= to_integer(unsigned(pixel_y));
 
-    -- Gera um decodificador combinacional paralelo para cada dígito do placar
-    -- (evita variáveis temporárias em laço e elimina warnings Xst:646 de sinal não usado).
-    -- O dígito mais significativo é desenhado à esquerda (posição 0).
+    -- Decodificador paralelo para cada digito do placar (mais significativo a esquerda)
     gen_digitos: for pos in 0 to SCORE_DIGITS-1 generate
         constant X0  : integer := ORIG_X + pos * PITCH;
         signal   seg : std_logic_vector(6 downto 0);

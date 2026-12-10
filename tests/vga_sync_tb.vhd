@@ -2,19 +2,8 @@ library ieee;
 use ieee.std_logic_1164.all;
 use ieee.numeric_std.all;
 
--- =============================================================================
--- Testbench isolado do vga_sync (compatível com VHDL-93)
---   Valida ao longo de 2 quadros completos (640x480 @ ~60 Hz):
---     1. Reset assíncrono zera pixel_x e pixel_y e mantém h_sync/v_sync em '1'.
---     2. Temporização horizontal: 800 ciclos de 25 MHz por linha (0..799),
---        pulso h_sync em '0' exatamente para h_count de 656 a 751 (96 pixels).
---     3. Temporização vertical: 525 linhas por quadro (0..524), pulso v_sync
---        em '0' exatamente para v_count de 490 a 491 (2 linhas completas).
---     4. video_on = '1' estritamente quando pixel_x < 640 e pixel_y < 480.
---     5. frame_tick gera pulso único de exatamente 1 ciclo de clock (50 MHz)
---        no fim de cada quadro (h=799, v=524, tick_rate='1'), com período de
---        840.000 ciclos de 50 MHz (16,8 ms ≈ 59,52 Hz).
--- =============================================================================
+-- Testbench do vga_sync: valida temporizacao horizontal/vertical (640x480 @ 60 Hz),
+-- pulsos h_sync/v_sync, video_on, frame_tick e reset ao longo de 2 quadros.
 entity vga_sync_tb is
 end entity vga_sync_tb;
 
@@ -102,9 +91,7 @@ begin
         variable max_x_visto      : integer := 0;
         variable max_y_visto      : integer := 0;
     begin
-        -- =====================================================================
-        -- 1. Validação do Reset assíncrono
-        -- =====================================================================
+        -- 1. Reset inicial
         Reset     <= '1';
         tick_rate <= '0';
         wait for T_CLK * 3;
@@ -120,15 +107,11 @@ begin
         wait until falling_edge(Clock);
         Reset <= '0';
 
-        -- =====================================================================
-        -- 2. Simula 2 quadros completos (1.680.000 ciclos de 50 MHz)
-        --    checando TODAS as saídas em TODOS os ciclos
-        -- =====================================================================
+        -- 2. Simula 2 quadros completos verificando todas as saidas ciclo a ciclo
         for c in 1 to 2 * CICLOS_QUADRO loop
             ciclo_atual := c;
 
-            -- Captura os valores antes da borda de subida (usados pelo processo
-            -- síncrono do vga_sync para registrar h_sync_reg e v_sync_reg)
+            -- Guarda coordenadas antes da borda (h_sync e v_sync sao registrados)
             h_prev := int(pixel_x);
             v_prev := int(pixel_y);
 
@@ -213,9 +196,7 @@ begin
             end if;
         end loop;
 
-        -- =====================================================================
-        -- 3. Conferência dos totais acumulados nos 2 quadros completos
-        -- =====================================================================
+        -- 3. Confere os totais acumulados nos 2 quadros
         assert max_x_visto = H_TOTAL - 1
             report "ERRO 3a: pixel_x maximo incorreto (" & integer'image(max_x_visto) & ")" severity error;
         assert max_y_visto = V_TOTAL - 1
@@ -236,9 +217,7 @@ begin
             report "ERRO 3f: contagem de video_on incorreta (" &
                    integer'image(video_on_ciclos) & ")" severity error;
 
-        -- =====================================================================
-        -- 4. Reset assíncrono no meio da varredura restaura o estado inicial
-        -- =====================================================================
+        -- 4. Reset no meio da varredura
         for c in 1 to 200 loop
             wait until rising_edge(Clock);
             tick_rate <= not tick_rate;

@@ -3,24 +3,17 @@ use IEEE.STD_LOGIC_1164.ALL;
 use IEEE.NUMERIC_STD.ALL;
 use work.game_package.all; -- PLAYER_SIZE, VELOCIDADE, HUD_HEIGHT
 
--- =============================================================================
--- modulo_movimento
---   * Controla a posição (player_x, player_y) do jogador a 60 Hz (frame_tick).
---   * Suporta movimentação em 8 direções a partir dos botões já filtrados
---     pelo debouncer (decb_limpo: 3=Direita, 2=Esquerda, 1=Cima, 0=Baixo).
---   * Direções opostas pressionadas juntas no mesmo eixo se anulam.
---   * Mantém o jogador estritamente dentro da área jogável (abaixo do HUD).
--- =============================================================================
+-- Controla a posicao do jogador a 60 Hz em 8 direcoes,
+-- mantendo o movimento dentro da area jogavel (abaixo do HUD).
 entity modulo_movimento is
     port (
         clk        : in  std_logic;
         reset      : in  std_logic;
         frame_tick : in  std_logic;
 
-        -- Botões já tratados pelo debouncer: (3)=Direita, (2)=Esquerda, (1)=Cima, (0)=Baixo
+        -- Botoes filtrados: (3)=Direita, (2)=Esquerda, (1)=Cima, (0)=Baixo
         decb_limpo : in  std_logic_vector(3 downto 0);
 
-        -- Saídas de posição (canto superior esquerdo do jogador) para os demais módulos
         player_x   : out std_logic_vector(9 downto 0);
         player_y   : out std_logic_vector(9 downto 0)
     );
@@ -28,8 +21,7 @@ end modulo_movimento;
 
 architecture logica of modulo_movimento is
 
-    -- Limites da área jogável para o canto superior esquerdo do jogador.
-    -- Y_MIN = HUD_HEIGHT (32) impede o jogador de invadir a faixa do placar.
+    -- Limites da area jogavel (Y_MIN = HUD_HEIGHT para nao entrar no placar)
     constant X_MIN : integer := 0;
     constant X_MAX : integer := 639 - PLAYER_SIZE; -- 623
     constant Y_MIN : integer := HUD_HEIGHT;        -- 32
@@ -45,9 +37,7 @@ architecture logica of modulo_movimento is
 
 begin
 
-    -------------------------------------------------------------------------
-    -- PROCESSO 1: Memória de Posição (atualiza apenas em frame_tick = 60 Hz)
-    -------------------------------------------------------------------------
+    -- Registradores de posicao (atualiza no frame_tick a 60 Hz)
     proc_memoria: process(clk, reset)
     begin
         if reset = '1' then
@@ -61,13 +51,10 @@ begin
         end if;
     end process;
 
-    -------------------------------------------------------------------------
-    -- PROCESSO 2: Física Combinacional (movimento em 8 direções + colisão
-    -- com as 4 bordas da área jogável, incluindo a barra inferior do HUD)
-    -------------------------------------------------------------------------
+    -- Calculo do proximo movimento e limites da tela
     proc_fisica: process(x_reg, y_reg, decb_limpo)
     begin
-        -- Por padrão, mantém a posição atual (inclui caso de teclas opostas)
+        -- Mantem a posicao atual por padrao (inclusive se apertar direcoes opostas)
         x_next <= x_reg;
         y_next <= y_reg;
 
@@ -86,8 +73,7 @@ begin
             end if;
         end if;
 
-        -- Eixo Y: decb_limpo(1) = Cima, decb_limpo(0) = Baixo
-        -- (no VGA, Y cresce para baixo; Y_MIN = HUD_HEIGHT protege o placar)
+        -- Eixo Y: decb_limpo(1) = Cima, decb_limpo(0) = Baixo (Y cresce para baixo)
         if decb_limpo(0) = '1' and decb_limpo(1) = '0' then
             if y_reg < (Y_MAX - VELOCIDADE) then
                 y_next <= y_reg + VELOCIDADE;

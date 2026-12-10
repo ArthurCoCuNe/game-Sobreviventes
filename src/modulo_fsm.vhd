@@ -1,50 +1,33 @@
 library IEEE;
 use IEEE.STD_LOGIC_1164.ALL;
 use IEEE.NUMERIC_STD.ALL;
-use work.game_package.all; -- estado_jogo, SCORE_DIGITS, SCORE_VITORIA, VIDAS_INICIAIS, INVINCIBLE_FRAMES, PLAYER_*
+use work.game_package.all;
 
--- =============================================================================
--- modulo_fsm
---   Máquina de Estados Finitos principal do jogo + sistema de vidas e
---   invencibilidade temporária:
---     * ST_INICIO    : aguarda um novo toque no botão de Reset para iniciar.
---                      Recarrega lives = VIDAS_INICIAIS e zera invencibilidade.
---     * ST_JOGANDO   : partida ativa (jogo_ativo = '1').
---                      - Ao receber pulso player_hit fora da invencibilidade:
---                        desconta 1 vida e inicia temporizador de INV_FRAMES.
---                      - Ao zerar as vidas: vai para ST_GAME_OVER.
---                      - Ao atingir SCORE_VITORIA: vai para ST_WIN.
---                      - Um toque no Reset volta para ST_INICIO.
---     * ST_GAME_OVER : congela o jogo (player_state = PLAYER_MORTO) e aguarda
---                      novo toque no Reset -> ST_INICIO.
---     * ST_WIN       : congela o jogo e aguarda novo toque no Reset -> ST_INICIO.
--- =============================================================================
+-- FSM principal do jogo: controla estados (inicio, jogando, game over e vitoria),
+-- vidas restantes e tempo de invencibilidade apos levar dano.
 entity modulo_fsm is
     generic (
-        -- Duração da invencibilidade em frames (60 Hz).
-        -- Pode ser reduzida no testbench para acelerar a simulação.
+        -- Duracao da invencibilidade em frames (reduzivel no testbench)
         INV_FRAMES : integer := INVINCIBLE_FRAMES
     );
     port (
         clk          : in  std_logic;
-        reset        : in  std_logic; -- Reset assíncrono (para simulação / inicialização forçada)
-        frame_tick   : in  std_logic; -- Pulso de 60 Hz (vga_sync) para contagem da invencibilidade
-        btn_reset    : in  std_logic; -- Botão físico Reset da placa
+        reset        : in  std_logic;
+        frame_tick   : in  std_logic; -- Pulso de 60 Hz
+        btn_reset    : in  std_logic; -- Botao Reset da placa (inicia/reinicia)
         score_bcd    : in  std_logic_vector(4*SCORE_DIGITS-1 downto 0);
-        player_hit   : in  std_logic; -- Pulso de 1 ciclo vindo do modulo_inimigos
+        player_hit   : in  std_logic; -- Pulso de colisao com inimigo
 
         estado_atual : out estado_jogo;
-        jogo_ativo   : out std_logic;                     -- '1' apenas em ST_JOGANDO
-        lives        : out std_logic_vector(2 downto 0);  -- Vidas restantes (0 a 7)
-        player_state : out std_logic_vector(1 downto 0)   -- Normal / Invencível / Morto
+        jogo_ativo   : out std_logic;
+        lives        : out std_logic_vector(2 downto 0);
+        player_state : out std_logic_vector(1 downto 0)
     );
 end modulo_fsm;
 
 architecture logica of modulo_fsm is
 
-    -- Conversão estática de SCORE_VITORIA para BCD de 4 dígitos.
-    -- Todos os operandos de '/' e 'mod' são constantes, garantindo compatibilidade
-    -- com o sintetizador legado do Xilinx ISE (Spartan-3AN / VHDL-93, sem Xst:769).
+    -- Converte SCORE_VITORIA para BCD de 4 digitos
     constant DIG_MIL : integer := (SCORE_VITORIA / 1000) mod 10;
     constant DIG_CEN : integer := (SCORE_VITORIA / 100)  mod 10;
     constant DIG_DEZ : integer := (SCORE_VITORIA / 10)   mod 10;
@@ -66,13 +49,10 @@ architecture logica of modulo_fsm is
 
 begin
 
-    -- Detector de borda de subida do botão Reset:
-    -- impede múltiplos disparos caso o jogador segure o botão pressionado.
+    -- Borda de subida do botao Reset (evita repetir o comando se segurar)
     btn_pulso <= btn_reset and (not btn_reset_prev);
 
-    -------------------------------------------------------------------------
-    -- PROCESSO 1: Registradores de Estado e Borda (Sequencial)
-    -------------------------------------------------------------------------
+    -- Registradores de estado e borda do botao
     proc_estado: process(clk, reset)
     begin
         if reset = '1' then
@@ -84,15 +64,7 @@ begin
         end if;
     end process;
 
-    -------------------------------------------------------------------------
-    -- PROCESSO 2: Contador de Vidas e Temporizador de Invencibilidade (Sequencial)
-    --   * Em ST_INICIO (ou ao voltar para ele): recarrega VIDAS_INICIAIS e zera
-    --     o temporizador de invencibilidade.
-    --   * Em ST_JOGANDO:
-    --       - Se player_hit = '1' e inv_timer = 0: perde 1 vida; se ainda
-    --         restar vida (> 1 antes do golpe), inicia INV_FRAMES de proteção.
-    --       - Se inv_timer > 0: ignora player_hit e decrementa a cada frame_tick.
-    -------------------------------------------------------------------------
+    -- Controle de vidas e temporizador de invencibilidade
     proc_vidas_inv: process(clk, reset)
     begin
         if reset = '1' then
@@ -121,12 +93,9 @@ begin
         end if;
     end process;
 
-    -------------------------------------------------------------------------
-    -- PROCESSO 3: Lógica de Próximo Estado e Saída jogo_ativo (Combinacional)
-    -------------------------------------------------------------------------
+    -- Logica de proximo estado e saida jogo_ativo
     proc_proximo_estado: process(estado_reg, btn_pulso, score_bcd, player_hit, lives_reg, inv_timer)
     begin
-        -- Valores padrão para evitar inferência de latches
         estado_next <= estado_reg;
         jogo_ativo  <= '0';
 
@@ -134,14 +103,13 @@ begin
 
             when ST_INICIO =>
                 jogo_ativo <= '0';
-                -- Inicia a partida apenas com um novo toque no botão de Reset
                 if btn_pulso = '1' then
                     estado_next <= ST_JOGANDO;
                 end if;
 
             when ST_JOGANDO =>
                 jogo_ativo <= '1';
-                -- Prioridade: Reset manual -> derrota (zerou vidas) -> vitória (SCORE_VITORIA)
+                -- Prioridade: reset manual, depois derrota, depois vitoria
                 if btn_pulso = '1' then
                     estado_next <= ST_INICIO;
                 elsif (lives_reg = 0) or (player_hit = '1' and inv_timer = 0 and lives_reg = 1) then
@@ -152,14 +120,12 @@ begin
 
             when ST_GAME_OVER =>
                 jogo_ativo <= '0';
-                -- Volta ao início (recarregando as vidas) apenas com novo toque no Reset
                 if btn_pulso = '1' then
                     estado_next <= ST_INICIO;
                 end if;
 
             when ST_WIN =>
                 jogo_ativo <= '0';
-                -- Volta ao início (recarregando as vidas) apenas com novo toque no Reset
                 if btn_pulso = '1' then
                     estado_next <= ST_INICIO;
                 end if;
@@ -171,7 +137,6 @@ begin
         end case;
     end process;
 
-    -- Saídas do módulo
     estado_atual <= estado_reg;
     lives        <= std_logic_vector(to_unsigned(lives_reg, 3));
 

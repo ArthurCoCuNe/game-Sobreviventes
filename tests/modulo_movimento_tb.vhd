@@ -3,15 +3,8 @@ use IEEE.STD_LOGIC_1164.ALL;
 use IEEE.NUMERIC_STD.ALL;
 use work.game_package.all;
 
--- =============================================================================
--- Testbench do modulo_movimento
---   Valida:
---     1. Posição inicial após reset (centro da tela: X=312, Y=232).
---     2. Movimento nos 4 sentidos cardinais e em diagonal.
---     3. Travamento quando teclas opostas são pressionadas juntas.
---     4. Colisão com as 4 bordas da área jogável, garantindo em especial que
---        player_y nunca invada a faixa do HUD (Y >= HUD_HEIGHT = 32).
--- =============================================================================
+-- Testbench do modulo_movimento: testa posicao inicial, 8 direcoes,
+-- direcoes opostas e limites da area jogavel (incluindo HUD).
 entity modulo_movimento_tb is
 end entity modulo_movimento_tb;
 
@@ -67,9 +60,7 @@ begin
     -- Processo de estímulos e verificações automáticas
     stim_proc : process
     begin
-        -- =====================================================================
-        -- 1. Reset inicial: boneco começa no centro da tela (X=312, Y=232)
-        -- =====================================================================
+        -- 1. Reset inicial (centro da tela: X=312, Y=232)
         reset      <= '1';
         decb_limpo <= "0000";
         wait for CLK_PERIOD;
@@ -79,60 +70,42 @@ begin
         assert int(player_x) = X_INIT and int(player_y) = Y_INIT
             report "ERRO: posicao inicial apos reset incorreta" severity error;
 
-        -- =====================================================================
-        -- 2. Anda UMA VEZ para a Direita: decb_limpo(3) = '1'
-        -- Esperado: X = 316, Y = 232
-        -- =====================================================================
+        -- 2. Direita (X=316, Y=232)
         decb_limpo <= "1000";
         wait until rising_edge(clk);
         wait for 1 ms;
         assert int(player_x) = X_INIT + VELOCIDADE and int(player_y) = Y_INIT
             report "ERRO: movimento para direita falhou" severity error;
 
-        -- =====================================================================
-        -- 3. Anda UMA VEZ para a Esquerda: decb_limpo(2) = '1'
-        -- Esperado: X = 312, Y = 232
-        -- =====================================================================
+        -- 3. Esquerda (X=312, Y=232)
         decb_limpo <= "0100";
         wait until rising_edge(clk);
         wait for 1 ms;
         assert int(player_x) = X_INIT and int(player_y) = Y_INIT
             report "ERRO: movimento para esquerda falhou" severity error;
 
-        -- =====================================================================
-        -- 4. Anda UMA VEZ para Cima: decb_limpo(1) = '1'
-        -- Esperado: X = 312, Y = 228
-        -- =====================================================================
+        -- 4. Cima (X=312, Y=228)
         decb_limpo <= "0010";
         wait until rising_edge(clk);
         wait for 1 ms;
         assert int(player_x) = X_INIT and int(player_y) = Y_INIT - VELOCIDADE
             report "ERRO: movimento para cima falhou" severity error;
 
-        -- =====================================================================
-        -- 5. Anda UMA VEZ para Baixo: decb_limpo(0) = '1'
-        -- Esperado: X = 312, Y = 232
-        -- =====================================================================
+        -- 5. Baixo (X=312, Y=232)
         decb_limpo <= "0001";
         wait until rising_edge(clk);
         wait for 1 ms;
         assert int(player_x) = X_INIT and int(player_y) = Y_INIT
             report "ERRO: movimento para baixo falhou" severity error;
 
-        -- =====================================================================
-        -- 6. Diagonal (Cima + Direita): decb_limpo = "1010"
-        -- Esperado: X = 316, Y = 228
-        -- =====================================================================
+        -- 6. Diagonal Cima + Direita (X=316, Y=228)
         decb_limpo <= "1010";
         wait until rising_edge(clk);
         wait for 1 ms;
         assert int(player_x) = X_INIT + VELOCIDADE and int(player_y) = Y_INIT - VELOCIDADE
             report "ERRO: movimento diagonal falhou" severity error;
 
-        -- =====================================================================
-        -- 7. Direções opostas (Cima + Baixo = "0011" e Dir + Esq = "1100")
-        -- Esperado: jogador permanece parado em X = 316, Y = 228
-        -- =====================================================================
+        -- 7. Direcoes opostas (deve permanecer parado)
         decb_limpo <= "0011";
         wait until rising_edge(clk);
         wait for 1 ms;
@@ -145,10 +118,7 @@ begin
         assert int(player_x) = X_INIT + VELOCIDADE and int(player_y) = Y_INIT - VELOCIDADE
             report "ERRO: travamento Direita+Esquerda falhou" severity error;
 
-        -- =====================================================================
-        -- 8. Limite superior (HUD): anda continuamente para Cima até travar
-        -- Esperado: Y trava exatamente em HUD_HEIGHT (32) e nunca fica menor
-        -- =====================================================================
+        -- 8. Limite superior (HUD): trava em Y = HUD_HEIGHT (32)
         decb_limpo <= "0010";
         for f in 1 to 100 loop
             wait until rising_edge(clk);
@@ -162,9 +132,7 @@ begin
                    integer'image(int(player_y)) & ", esperado " &
                    integer'image(Y_MIN) & ")" severity error;
 
-        -- =====================================================================
         -- 9. Limites esquerdo, direito e inferior
-        -- =====================================================================
         decb_limpo <= "0100"; -- Esquerda até o fim
         for f in 1 to 100 loop
             wait until rising_edge(clk);

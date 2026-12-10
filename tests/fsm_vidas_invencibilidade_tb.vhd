@@ -3,26 +3,8 @@ use IEEE.STD_LOGIC_1164.ALL;
 use IEEE.NUMERIC_STD.ALL;
 use work.game_package.all;
 
--- =============================================================================
--- Testbench de Vidas e Invencibilidade (modulo_fsm)
---   Valida em detalhe a lógica do item 1.2:
---     1. Carga inicial de VIDAS_INICIAIS (5) e player_state = PLAYER_NORMAL.
---     2. Pulsos player_hit fora de ST_JOGANDO (ST_INICIO, ST_GAME_OVER, ST_WIN)
---        são ignorados e não alteram vidas nem ativam invencibilidade.
---     3. Primeiro hit válido em ST_JOGANDO desconta 1 vida e entra em
---        PLAYER_INVENCIVEL ("01").
---     4. Clocks sem frame_tick NÃO consomem a janela de invencibilidade.
---     5. Múltiplos player_hit durante os INV_FRAMES de proteção são ignorados
---        (não descontam vidas nem reiniciam o temporizador).
---     6. Exatamente após INV_FRAMES pulsos de frame_tick, player_state volta
---        para PLAYER_NORMAL ("00") e o jogador volta a sofrer dano.
---     7. Ao zerar vidas (último golpe), lives = 0, estado = ST_GAME_OVER e
---        player_state = PLAYER_MORTO ("10") no mesmo ciclo.
---     8. Vitória durante invencibilidade limpa PLAYER_INVENCIVEL -> PLAYER_NORMAL
---        e preserva as vidas restantes.
---     9. Voltar para ST_INICIO (via btn_reset) recarrega lives = VIDAS_INICIAIS
---        e limpa qualquer invencibilidade pendente.
--- =============================================================================
+-- Testbench de vidas e invencibilidade da modulo_fsm: verifica carga inicial,
+-- decremento por player_hit, janela de invencibilidade por frame_tick e player_state.
 entity fsm_vidas_invencibilidade_tb is
 end entity fsm_vidas_invencibilidade_tb;
 
@@ -107,9 +89,7 @@ begin
         end procedure;
 
     begin
-        -- =====================================================================
-        -- 1. Reset inicial: lives = VIDAS_INICIAIS, PLAYER_NORMAL
-        -- =====================================================================
+        -- 1. Reset inicial
         reset <= '1';
         tick_clk(2);
         reset <= '0';
@@ -124,17 +104,13 @@ begin
         assert player_state = PLAYER_NORMAL
             report "ERRO 1c: esperado PLAYER_NORMAL em ST_INICIO" severity error;
 
-        -- =====================================================================
-        -- 2. Hits em ST_INICIO devem ser totalmente ignorados
-        -- =====================================================================
+        -- 2. Hits em ST_INICIO devem ser ignorados
         pulso_hit;
         pulso_hit;
         assert int(lives) = VIDAS_INICIAIS and player_state = PLAYER_NORMAL
             report "ERRO 2: player_hit em ST_INICIO nao deveria afetar vidas ou estado" severity error;
 
-        -- =====================================================================
         -- 3. Inicia partida e aplica primeiro dano
-        -- =====================================================================
         toque_btn_reset;
         assert estado_atual = ST_JOGANDO and int(lives) = VIDAS_INICIAIS
             report "ERRO 3a: partida nao iniciou com vidas cheias" severity error;
@@ -147,17 +123,12 @@ begin
         assert estado_atual = ST_JOGANDO
             report "ERRO 3d: deveria permanecer em ST_JOGANDO" severity error;
 
-        -- =====================================================================
-        -- 4. Clocks sem frame_tick NAO devem decrementar a invencibilidade
-        -- =====================================================================
+        -- 4. Clocks sem frame_tick nao consomem a invencibilidade
         tick_clk(30);
         assert player_state = PLAYER_INVENCIVEL
             report "ERRO 4: invencibilidade expirou sem receber frame_tick" severity error;
 
-        -- =====================================================================
-        -- 5. Hits repetidos durante toda a janela de INV_TESTE frames
-        --    nao descontam vida nem reiniciam o contador de invencibilidade
-        -- =====================================================================
+        -- 5. Hits durante os INV_TESTE frames sao ignorados
         for f in 1 to INV_TESTE - 1 loop
             pulso_hit;
             pulso_hit;
@@ -174,9 +145,7 @@ begin
         assert player_state = PLAYER_INVENCIVEL
             report "ERRO 5c: deveria continuar invencivel ate o ultimo frame" severity error;
 
-        -- =====================================================================
-        -- 6. Último frame_tick encerra a invencibilidade com precisão
-        -- =====================================================================
+        -- 6. Ultimo frame_tick encerra a invencibilidade
         pulso_frame;
         assert player_state = PLAYER_NORMAL
             report "ERRO 6a: invencibilidade nao encerrou apos INV_TESTE frames" severity error;
@@ -188,9 +157,7 @@ begin
         assert player_state = PLAYER_INVENCIVEL
             report "ERRO 6c: novo hit deveria reativar invencibilidade" severity error;
 
-        -- =====================================================================
-        -- 7. Consome as vidas restantes até zerar -> ST_GAME_OVER + PLAYER_MORTO
-        -- =====================================================================
+        -- 7. Perde as vidas restantes ate zerar -> ST_GAME_OVER + PLAYER_MORTO
         for k in 3 to VIDAS_INICIAIS loop
             for f in 1 to INV_TESTE loop
                 pulso_frame;
@@ -220,9 +187,7 @@ begin
         assert int(lives) = 0 and estado_atual = ST_GAME_OVER and player_state = PLAYER_MORTO
             report "ERRO 7g: hit em ST_GAME_OVER alterou lives ou player_state" severity error;
 
-        -- =====================================================================
-        -- 8. Retorno a ST_INICIO recarrega todas as vidas e zera invencibilidade
-        -- =====================================================================
+        -- 8. Retorno a ST_INICIO recarrega vidas e zera invencibilidade
         toque_btn_reset;
         assert estado_atual = ST_INICIO
             report "ERRO 8a: esperado ST_INICIO" severity error;
@@ -231,9 +196,7 @@ begin
         assert player_state = PLAYER_NORMAL
             report "ERRO 8c: esperado PLAYER_NORMAL ao voltar para ST_INICIO" severity error;
 
-        -- =====================================================================
-        -- 9. Vitória durante invencibilidade limpa PLAYER_INVENCIVEL e preserva vidas
-        -- =====================================================================
+        -- 9. Vitoria durante invencibilidade volta para PLAYER_NORMAL e mantem vidas
         toque_btn_reset; -- ST_INICIO -> ST_JOGANDO
         pulso_hit;
         assert int(lives) = VIDAS_INICIAIS - 1 and player_state = PLAYER_INVENCIVEL
@@ -259,9 +222,7 @@ begin
         assert estado_atual = ST_INICIO and int(lives) = VIDAS_INICIAIS
             report "ERRO 9f: retorno de ST_WIN nao recarregou vidas" severity error;
 
-        -- =====================================================================
-        -- 10. Reset manual durante invencibilidade em ST_JOGANDO recarrega tudo
-        -- =====================================================================
+        -- 10. Reset manual durante invencibilidade recarrega tudo
         toque_btn_reset; -- ST_INICIO -> ST_JOGANDO
         pulso_hit;
         assert player_state = PLAYER_INVENCIVEL

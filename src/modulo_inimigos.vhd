@@ -3,23 +3,10 @@ use IEEE.STD_LOGIC_1164.ALL;
 use IEEE.NUMERIC_STD.ALL;
 use work.game_package.all; -- NUM_INIMIGOS, ENEMY_SIZE, ENEMY_SPAWN_FRAMES, VELOCIDADE...
 
--- =============================================================================
--- modulo_inimigos
---   * Até NUM_INIMIGOS (4) inimigos simultâneos (quadrados ENEMY_SIZE x ENEMY_SIZE).
---   * Nascem periodicamente numa borda aleatória da área jogável (abaixo do HUD),
---     longe do jogador, de outros inimigos e de moedas.
---   * Perseguem o jogador a 2/3 da velocidade dele (ENEMY_VEL_NUM/ENEMY_VEL_DEN):
---     com VELOCIDADE = 4 px/frame o inimigo anda 8 px a cada 3 frames (2, 3, 3).
---   * Inimigo encostou em moeda   -> os dois somem (moeda NÃO conta ponto).
---   * Inimigo encostou em inimigo -> os dois somem (como mísseis/asteroides).
---   * Inimigo encostou no jogador -> inimigo some e gera pulso player_hit de
---     1 ciclo de clock (pronto para a FSM descontar vida / ativar invencibilidade).
---   * Processos separados (mesmo padrão do modulo_moedas):
---       1. proc_lfsr:       gerador pseudoaleatório (50 MHz).
---       2. proc_passo_calc: calcula o passo do frame atual (combinacional).
---       3. proc_passo_reg:  guarda o resto da divisão para o próximo frame.
---       4. proc_inimigos:   movimento, colisões e nascimento (60 Hz).
--- =============================================================================
+-- modulo_inimigos: controla ate NUM_INIMIGOS inimigos que nascem nas bordas
+-- e perseguem o jogador a 2/3 da sua velocidade.
+-- Colisao com moeda ou outro inimigo destroi ambos; colisao com o jogador
+-- destroi o inimigo e gera o pulso player_hit.
 entity modulo_inimigos is
     generic (
         -- Intervalo (em frames) entre o nascimento de dois inimigos.
@@ -90,7 +77,7 @@ architecture logica of modulo_inimigos is
     signal passo      : integer range 0 to PASSO_MAX;       -- Pixels a andar neste frame
     signal resto      : integer range 0 to ENEMY_VEL_DEN-1; -- Resto para o próximo frame
 
-    -- Função puramente sintetizável para checar se |a - b| < d
+    -- Checa se |a - b| < d
     function dist_menor(a, b, d : integer) return boolean is
     begin
         if a >= b then
@@ -134,12 +121,8 @@ begin
         end if;
     end process;
 
-    -------------------------------------------------------------------------
-    -- PROCESSO 2: Cálculo do passo (combinacional)
-    -- passo = (acc + NUM*VELOCIDADE) / DEN  e  resto = (...) mod DEN
-    -- A divisão é feita por subtrações sucessivas (laço de tamanho constante),
-    -- o que é sintetizável sem precisar de um divisor.
-    -------------------------------------------------------------------------
+    -- Calculo do passo fracionario: passo = (acc + NUM*VELOCIDADE) / DEN
+    -- feito por subtracoes sucessivas
     proc_passo_calc: process(acc)
         variable soma : integer range 0 to SOMA_MAX;
         variable p    : integer range 0 to PASSO_MAX;
@@ -236,8 +219,7 @@ begin
                 morre  := (others => '0');
                 kill_v := (others => '0');
 
-                -- 2) Colisão inimigo x inimigo: os dois somem
-                --    i vai até NUM_INIMIGOS-2 para evitar iteração vazia de j (Xst:821)
+                -- 2) Colisao inimigo x inimigo: os dois somem
                 for i in 0 to NUM_INIMIGOS-2 loop
                     for j in i+1 to NUM_INIMIGOS-1 loop
                         if active_reg(i) = '1' and active_reg(j) = '1' and

@@ -9,7 +9,7 @@ entity main is
         decb   : in  std_logic_vector(3 downto 0); -- Direita, Esquerda, Cima, Baixo
         h_sync : out std_logic;
         v_sync : out std_logic;
-        -- DAC VGA de 12 bits da placa (4 bits por canal, bit 3 = mais significativo)
+        -- Saida VGA 12 bits (4 bits por canal)
         VGA_R  : out std_logic_vector(3 downto 0);
         VGA_G  : out std_logic_vector(3 downto 0);
         VGA_B  : out std_logic_vector(3 downto 0)
@@ -91,7 +91,7 @@ begin
             decb_limpo => decb_limpo
         );
 
-    -- 4. Máquina de Estados Principal (ST_INICIO, ST_JOGANDO, ST_GAME_OVER, ST_WIN)
+    -- 4. Maquina de estados principal
     inst_fsm: entity work.modulo_fsm
         port map (
             clk          => Clock,
@@ -100,17 +100,17 @@ begin
             btn_reset    => Reset,
             score_bcd    => score_bcd,
             player_hit   => player_hit,
-            -- Desconectados até a integração das telas, vidas e piscada no gerador_grafico
+            -- Saidas ainda nao ligadas no gerador_grafico
             estado_atual => open,
             jogo_ativo   => jogo_ativo,
             lives        => open,
             player_state => open
         );
 
-    -- Habilita os módulos de física (60 Hz) apenas durante ST_JOGANDO
+    -- Fisica so roda durante ST_JOGANDO
     game_tick <= frame_tick and jogo_ativo;
 
-    -- 5. Módulo de Movimento (Física do MVP)
+    -- 5. Modulo de Movimento
     inst_movimento: entity work.modulo_movimento
         port map (
             clk        => Clock,
@@ -181,10 +181,7 @@ begin
             rgb            => rgb
         );
 
-    -- 10. Extensão de sinal 3 bits -> 12 bits
-    -- Cada canal continua ligado/desligado (8 cores), mas agora aciona os 4
-    -- resistores do DAC da placa: '1' vira "1111" (intensidade máxima) em vez
-    -- de usar só o bit mais significativo (que dava cerca de metade do brilho).
+    -- 10. Extensao RGB 3 bits -> 12 bits (replica cada canal nos 4 bits de saida)
     VGA_R <= (others => rgb(2));
     VGA_G <= (others => rgb(1));
     VGA_B <= (others => rgb(0));

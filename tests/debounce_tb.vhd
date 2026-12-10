@@ -11,9 +11,7 @@ architecture sim of debouncer_tb is
     constant N_BTNS          : positive := 4;        -- Quantidade de botoes do barramento
     constant CLK_FREQ_HZ_VAL : positive := 50_000_000;
 
-    -- Tempo de debounce adotado para simulacao
-    -- Configurado em 1 ms para validar a rejeicao com contagem real (50.000 ciclos)
-    -- e permitir inspecao grafica sem sobrecarga de memoria (pode ser alterado para 15 ou 20).
+    -- Tempo de debounce usado na simulacao (10 ms)
     constant DEBOUNCE_MS_VAL : positive := 10;
     constant DEBOUNCE_TIME   : time := DEBOUNCE_MS_VAL * 1 ms;
     constant STABLE_TIME     : time := DEBOUNCE_TIME + 1 ms;
@@ -57,9 +55,7 @@ begin
     -- Procedimento de estimulos: validacao da filtragem e temporizacao
     stim_proc : process
     begin
-        -- =====================================================================
-        -- Etapa 1: Inicializacao e Reset do circuito
-        -- =====================================================================
+        -- Etapa 1: Reset inicial
         reset <= '1';
         decb  <= (others => '0');
         wait for 200 ns;
@@ -67,11 +63,7 @@ begin
         reset <= '0';
         wait for 200 ns;
 
-        -- =====================================================================
-        -- Etapa 2: Pressionamento do Botao 0 com repique mecanico (Bouncing)
-        -- Pulsos transientes na ordem de centenas de microssegundos (< DEBOUNCE_TIME)
-        -- devem ser descartados pelo circuito sem afetar a saida decb_limpo(0).
-        -- =====================================================================
+        -- Etapa 2: Botao 0 pressionado com repique (pulsos curtos devem ser ignorados)
         decb(0) <= '1'; wait for 200 us;
         decb(0) <= '0'; wait for 150 us;
         decb(0) <= '1'; wait for 300 us;
@@ -84,10 +76,7 @@ begin
         decb(0) <= '1';
         wait for STABLE_TIME;
 
-        -- =====================================================================
-        -- Etapa 3: Liberacao do Botao 0 com repique mecanico na soltura
-        -- Oscilacoes transitorias durante o desacoplamento mecanico
-        -- =====================================================================
+        -- Etapa 3: Soltura do Botao 0 com repique
         decb(0) <= '0'; wait for 150 us;
         decb(0) <= '1'; wait for 200 us;
         decb(0) <= '0'; wait for 100 us;
@@ -98,9 +87,7 @@ begin
         decb(0) <= '0';
         wait for STABLE_TIME;
 
-        -- =====================================================================
-        -- Etapa 4: Acionamento multiplo simultaneo (Botoes 1 e 2)
-        -- =====================================================================
+        -- Etapa 4: Acionamento simultaneo dos Botoes 1 e 2
         decb(2 downto 1) <= "11"; wait for 200 us;
         decb(2 downto 1) <= "00"; wait for 150 us;
         decb(2 downto 1) <= "11";
@@ -111,9 +98,7 @@ begin
         decb(2 downto 1) <= "00";
         wait for STABLE_TIME;
 
-        -- =====================================================================
-        -- Encerramento da simulacao
-        -- =====================================================================
+        -- Fim da simulacao
         sim_terminada <= true;
         wait;
     end process;

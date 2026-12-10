@@ -3,25 +3,8 @@ use IEEE.STD_LOGIC_1164.ALL;
 use IEEE.NUMERIC_STD.ALL;
 use work.game_package.all;
 
--- =============================================================================
--- Testbench de Pausa e Reset da Física (Integração FSM + Física)
---   Conecta modulo_fsm com modulo_movimento, modulo_moedas e modulo_inimigos
---   exatamente como no top_level.vhd (game_tick <= frame_tick and jogo_ativo;
---   reset dos módulos de física controlado pelo botão Reset) e valida:
---     1. Em ST_INICIO: jogo_ativo = '0' bloqueia game_tick; mesmo com vários
---        frame_tick e botões direcionais ativos, jogador permanece imóvel em
---        (312, 232), nenhuma moeda ou inimigo nasce e placar segue em 0000.
---     2. Ao iniciar (ST_INICIO -> ST_JOGANDO): jogo_ativo = '1' libera
---        game_tick; jogador se move, moedas e inimigos nascem e avançam.
---     3. Colisões reais inimigo x jogador enviam player_hit para a FSM até
---        esgotar as VIDAS_INICIAIS e entrar em ST_GAME_OVER.
---     4. Em ST_GAME_OVER: jogo_ativo = '0' volta a bloquear game_tick;
---        posição do jogador, moedas, inimigos e placar ficam congelados.
---     5. Novo toque em Reset (ST_GAME_OVER -> ST_INICIO): reseta todos os
---        módulos de física (jogador volta para 312, 232; moedas e inimigos
---        limpos; placar 0000; vidas = VIDAS_INICIAIS) e mantém a física
---        pausada em ST_INICIO até a próxima partida.
--- =============================================================================
+-- Testbench de pausa e reset da fisica: integra modulo_fsm com movimento,
+-- moedas e inimigos, verificando game_tick (pausa fora de ST_JOGANDO) e reset.
 entity fsm_pausa_reset_fisica_tb is
 end entity fsm_pausa_reset_fisica_tb;
 
@@ -172,9 +155,7 @@ begin
             wait for 1 ns;
         end procedure;
     begin
-        -- =====================================================================
-        -- 1. Inicialização em ST_INICIO com física resetada
-        -- =====================================================================
+        -- 1. Inicializacao em ST_INICIO com fisica pausada
         fsm_reset <= '1';
         btn_reset <= '1';
         wait until rising_edge(clk);
@@ -211,9 +192,7 @@ begin
         assert score_bcd = x"0000"
             report "ERRO 1g: placar alterou durante pausa de ST_INICIO" severity error;
 
-        -- =====================================================================
-        -- 2. Inicia partida (ST_INICIO -> ST_JOGANDO): física deve destravar
-        -- =====================================================================
+        -- 2. Inicia partida (ST_INICIO -> ST_JOGANDO)
         decb_limpo <= "0000";
         toque_reset;
         assert estado_atual = ST_JOGANDO and jogo_ativo = '1'
@@ -240,9 +219,7 @@ begin
         assert enemies_active /= (enemies_active'range => '0')
             report "ERRO 2e: nenhum inimigo nasceu durante ST_JOGANDO" severity error;
 
-        -- =====================================================================
-        -- 3. Deixa o jogador parado até inimigos causarem Game Over real
-        -- =====================================================================
+        -- 3. Jogador parado ate inimigos causarem Game Over
         decb_limpo  <= "0000";
         frames_jogo := 0;
         while estado_atual = ST_JOGANDO and frames_jogo < 2000 loop
@@ -257,9 +234,7 @@ begin
         assert jogo_ativo = '0' and int(lives) = 0 and player_state = PLAYER_MORTO
             report "ERRO 3b: estado de saidas incorreto ao entrar em ST_GAME_OVER" severity error;
 
-        -- =====================================================================
-        -- 4. Em ST_GAME_OVER: física deve congelar completamente
-        -- =====================================================================
+        -- 4. Em ST_GAME_OVER a fisica fica congelada
         snap_px      := int(player_x);
         snap_py      := int(player_y);
         snap_coins   := coins_active;
@@ -289,10 +264,7 @@ begin
         assert score_bcd = snap_score
             report "ERRO 4e: placar mudou durante ST_GAME_OVER" severity error;
 
-        -- =====================================================================
-        -- 5. Reinício via Reset (ST_GAME_OVER -> ST_INICIO): reseta toda a física
-        --    e mantém pausada até o próximo início
-        -- =====================================================================
+        -- 5. Reinicio via Reset volta para ST_INICIO e reseta toda a fisica
         toque_reset;
         assert estado_atual = ST_INICIO and jogo_ativo = '0'
             report "ERRO 5a: esperado ST_INICIO apos Reset em ST_GAME_OVER" severity error;
