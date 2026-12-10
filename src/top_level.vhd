@@ -112,7 +112,7 @@ begin
             score_bcd    => score_bcd
         );
 
-    -- 6. Módulo de Inimigos (perseguição, colisão com moedas e entre si)
+    -- 6. Módulo de Inimigos (perseguição e colisões com inimigos, moedas e jogador)
     inst_inimigos: entity work.modulo_inimigos
         port map (
             clk            => Clock,
@@ -126,7 +126,9 @@ begin
             enemies_active => enemies_active,
             enemies_x      => enemies_x,
             enemies_y      => enemies_y,
-            coins_kill     => coins_kill
+            coins_kill     => coins_kill,
+            -- Desconectado até a integração da fsm_jogo (evita sinal interno não lido)
+            player_hit     => open
         );
 
     -- 7. Placar em 7 segmentos (canto superior esquerdo)
