@@ -28,6 +28,10 @@ architecture estrutural of main is
     -- Sinal dos botões filtrado pelo debouncer
     signal decb_limpo : std_logic_vector(3 downto 0);
 
+    -- Sinais de controle da FSM principal
+    signal jogo_ativo : std_logic;
+    signal game_tick  : std_logic;
+
     -- Sinais de posição do jogador vindos do modulo_movimento
     signal player_x   : std_logic_vector(9 downto 0);
     signal player_y   : std_logic_vector(9 downto 0);
@@ -86,23 +90,40 @@ begin
             decb_limpo => decb_limpo
         );
 
-    -- 4. Módulo de Movimento (Física do MVP)
+    -- 4. Máquina de Estados Principal (ST_INICIO, ST_JOGANDO, ST_GAME_OVER, ST_WIN)
+    inst_fsm: entity work.modulo_fsm
+        port map (
+            clk          => Clock,
+            reset        => '0',
+            btn_reset    => Reset,
+            score_bcd    => score_bcd,
+            -- Placeholder até a implementação do sistema de vidas (item 1.2)
+            sem_vidas    => '0',
+            -- Desconectado até a integração das telas no gerador_grafico
+            estado_atual => open,
+            jogo_ativo   => jogo_ativo
+        );
+
+    -- Habilita os módulos de física (60 Hz) apenas durante ST_JOGANDO
+    game_tick <= frame_tick and jogo_ativo;
+
+    -- 5. Módulo de Movimento (Física do MVP)
     inst_movimento: entity work.modulo_movimento
         port map (
             clk        => Clock,
             reset      => Reset,
-            frame_tick => frame_tick,
+            frame_tick => game_tick,
             decb_limpo => decb_limpo,
             player_x   => player_x,
             player_y   => player_y
         );
 
-    -- 5. Módulo de Moedas (nascimento periódico, coleta e pontuação)
+    -- 6. Módulo de Moedas (nascimento periódico, coleta e pontuação)
     inst_moedas: entity work.modulo_moedas
         port map (
             clk          => Clock,
             reset        => Reset,
-            frame_tick   => frame_tick,
+            frame_tick   => game_tick,
             player_x     => player_x,
             player_y     => player_y,
             coins_kill   => coins_kill,
@@ -112,12 +133,12 @@ begin
             score_bcd    => score_bcd
         );
 
-    -- 6. Módulo de Inimigos (perseguição e colisões com inimigos, moedas e jogador)
+    -- 7. Módulo de Inimigos (perseguição e colisões com inimigos, moedas e jogador)
     inst_inimigos: entity work.modulo_inimigos
         port map (
             clk            => Clock,
             reset          => Reset,
-            frame_tick     => frame_tick,
+            frame_tick     => game_tick,
             player_x       => player_x,
             player_y       => player_y,
             coins_active   => coins_active,
@@ -127,11 +148,11 @@ begin
             enemies_x      => enemies_x,
             enemies_y      => enemies_y,
             coins_kill     => coins_kill,
-            -- Desconectado até a integração da fsm_jogo (evita sinal interno não lido)
+            -- Desconectado até a integração do sistema de vidas na modulo_fsm
             player_hit     => open
         );
 
-    -- 7. Placar em 7 segmentos (canto superior esquerdo)
+    -- 8. Placar em 7 segmentos (canto superior esquerdo)
     inst_placar: entity work.modulo_placar
         port map (
             pixel_x   => pixel_x,
@@ -140,7 +161,7 @@ begin
             score_on  => score_on
         );
 
-    -- 8. Gerador Gráfico (fundo + HUD + moedas + jogador + inimigos + placar)
+    -- 9. Gerador Gráfico (fundo + HUD + moedas + jogador + inimigos + placar)
     inst_gerador_grafico: entity work.gerador_grafico
         port map (
             video_on       => video_on,
@@ -158,7 +179,7 @@ begin
             rgb            => rgb
         );
 
-    -- 9. Extensão de sinal 3 bits -> 12 bits
+    -- 10. Extensão de sinal 3 bits -> 12 bits
     -- Cada canal continua ligado/desligado (8 cores), mas agora aciona os 4
     -- resistores do DAC da placa: '1' vira "1111" (intensidade máxima) em vez
     -- de usar só o bit mais significativo (que dava cerca de metade do brilho).

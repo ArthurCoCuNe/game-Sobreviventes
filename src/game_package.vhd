@@ -34,4 +34,11 @@ package game_package is
     type array_coord_itens is array (0 to NUM_ITEMS-1) of std_logic_vector(9 downto 0);
     type array_coord_inim  is array (0 to NUM_INIMIGOS-1) of std_logic_vector(9 downto 0);
 
+    -- MÁQUINA DE ESTADOS E REGRAS DA PARTIDA (PLACEHOLDERS AJUSTÁVEIS)
+
+    constant VIDAS_INICIAIS : integer := 5;   -- Placeholder até a definição final do sistema de vidas
+    constant SCORE_VITORIA  : integer := 100; -- Placeholder: pontuação necessária para vitória
+
+    type estado_jogo is (ST_INICIO, ST_JOGANDO, ST_GAME_OVER, ST_WIN);
+
 end game_package;
