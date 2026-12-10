@@ -42,20 +42,19 @@ end modulo_fsm;
 
 architecture logica of modulo_fsm is
 
-    -- Converte a constante inteira SCORE_VITORIA para BCD de SCORE_DIGITS dígitos
-    -- (avaliada em tempo de compilação/síntese, sem custo de divisor em hardware).
-    function int_to_bcd(val : integer) return std_logic_vector is
-        variable tmp : integer := val;
-        variable res : std_logic_vector(4*SCORE_DIGITS-1 downto 0) := (others => '0');
-    begin
-        for i in 0 to SCORE_DIGITS-1 loop
-            res(4*i+3 downto 4*i) := std_logic_vector(to_unsigned(tmp mod 10, 4));
-            tmp := tmp / 10;
-        end loop;
-        return res;
-    end function;
+    -- Conversão estática de SCORE_VITORIA para BCD de 4 dígitos.
+    -- Todos os operandos de '/' e 'mod' são constantes, garantindo compatibilidade
+    -- com o sintetizador legado do Xilinx ISE (Spartan-3AN / VHDL-93, sem Xst:769).
+    constant DIG_MIL : integer := (SCORE_VITORIA / 1000) mod 10;
+    constant DIG_CEN : integer := (SCORE_VITORIA / 100)  mod 10;
+    constant DIG_DEZ : integer := (SCORE_VITORIA / 10)   mod 10;
+    constant DIG_UNI : integer :=  SCORE_VITORIA         mod 10;
 
-    constant SCORE_VITORIA_BCD : std_logic_vector(4*SCORE_DIGITS-1 downto 0) := int_to_bcd(SCORE_VITORIA);
+    constant SCORE_VITORIA_BCD : std_logic_vector(4*SCORE_DIGITS-1 downto 0) :=
+        std_logic_vector(to_unsigned(DIG_MIL, 4)) &
+        std_logic_vector(to_unsigned(DIG_CEN, 4)) &
+        std_logic_vector(to_unsigned(DIG_DEZ, 4)) &
+        std_logic_vector(to_unsigned(DIG_UNI, 4));
 
     signal estado_reg     : estado_jogo := ST_INICIO;
     signal estado_next    : estado_jogo;
