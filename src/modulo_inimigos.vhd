@@ -10,9 +10,10 @@ use work.game_package.all; -- NUM_INIMIGOS, ENEMY_SIZE, ENEMY_SPAWN_FRAMES, VELO
 --     longe do jogador, de outros inimigos e de moedas.
 --   * Perseguem o jogador a 2/3 da velocidade dele (ENEMY_VEL_NUM/ENEMY_VEL_DEN):
 --     com VELOCIDADE = 4 px/frame o inimigo anda 8 px a cada 3 frames (2, 3, 3).
---   * Inimigo encostou em moeda  -> os dois somem (moeda NÃO conta ponto).
+--   * Inimigo encostou em moeda   -> os dois somem (moeda NÃO conta ponto).
 --   * Inimigo encostou em inimigo -> os dois somem (como mísseis/asteroides).
---   * Inimigo encostando no jogador: por enquanto nada acontece (fica para a FSM).
+--   * Inimigo encostou no jogador -> inimigo some e gera pulso player_hit de
+--     1 ciclo de clock (pronto para a FSM descontar vida / ativar invencibilidade).
 --   * Processos separados (mesmo padrão do modulo_moedas):
 --       1. proc_lfsr:       gerador pseudoaleatório (50 MHz).
 --       2. proc_passo_calc: calcula o passo do frame atual (combinacional).
@@ -45,7 +46,10 @@ entity modulo_inimigos is
         enemies_y      : out array_coord_inim;
 
         -- Pulso de 1 ciclo: bit j = '1' -> moeda j foi destruída por um inimigo
-        coins_kill     : out std_logic_vector(NUM_ITEMS-1 downto 0)
+        coins_kill     : out std_logic_vector(NUM_ITEMS-1 downto 0);
+
+        -- Pulso de 1 ciclo: '1' -> algum inimigo ativo colidiu com o jogador
+        player_hit     : out std_logic
     );
 end modulo_inimigos;
 
@@ -79,6 +83,7 @@ architecture logica of modulo_inimigos is
     signal y_reg      : array_pos_y;
     signal timer      : integer range 0 to SPAWN_FRAMES-1;
     signal kill_reg   : std_logic_vector(NUM_ITEMS-1 downto 0);
+    signal hit_reg    : std_logic;
 
     -- Velocidade fracionária
     signal acc        : integer range 0 to ENEMY_VEL_DEN-1; -- Resto acumulado
@@ -170,7 +175,8 @@ begin
     --   1) Cada inimigo ativo anda 'passo' px em X e em Y rumo ao jogador.
     --   2) Inimigos que se encostam (nas posições novas) somem.
     --   3) Inimigo que encosta numa moeda some junto com ela (coins_kill).
-    --   4) Nasce no máximo um inimigo por frame, num slot livre.
+    --   4) Inimigo sobrevivente que encosta no jogador some e dispara player_hit.
+    --   5) Nasce no máximo um inimigo por frame, num slot livre.
     -------------------------------------------------------------------------
     proc_inimigos: process(clk, reset)
         variable px, py         : integer range 0 to 1023;
@@ -183,6 +189,7 @@ begin
         variable morre          : std_logic_vector(NUM_INIMIGOS-1 downto 0);
         variable vivo           : std_logic_vector(NUM_INIMIGOS-1 downto 0);
         variable kill_v         : std_logic_vector(NUM_ITEMS-1 downto 0);
+        variable hit_v          : std_logic;
         variable tem_livre      : boolean;
         variable slot_livre     : integer range 0 to NUM_INIMIGOS-1;
         variable bloqueado      : boolean;
@@ -193,10 +200,12 @@ begin
             y_reg      <= (others => Y_MIN);
             timer      <= 0;
             kill_reg   <= (others => '0');
+            hit_reg    <= '0';
 
         elsif rising_edge(clk) then
-            -- O pulso coins_kill dura exatamente 1 ciclo de clock
+            -- Os pulsos coins_kill e player_hit duram exatamente 1 ciclo de clock
             kill_reg <= (others => '0');
+            hit_reg  <= '0';
 
             if frame_tick = '1' then
                 px := to_integer(unsigned(player_x));
@@ -228,7 +237,8 @@ begin
                 kill_v := (others => '0');
 
                 -- 2) Colisão inimigo x inimigo: os dois somem
-                for i in 0 to NUM_INIMIGOS-1 loop
+                --    i vai até NUM_INIMIGOS-2 para evitar iteração vazia de j (Xst:821)
+                for i in 0 to NUM_INIMIGOS-2 loop
                     for j in i+1 to NUM_INIMIGOS-1 loop
                         if active_reg(i) = '1' and active_reg(j) = '1' and
                            dist_menor(nx(i), nx(j), ENEMY_SIZE) and
@@ -253,9 +263,23 @@ begin
                     end loop;
                 end loop;
 
+                -- 4) Colisão inimigo x jogador (AABB):
+                --    Apenas inimigos que sobreviveram às etapas 2 e 3 podem atingir
+                --    o jogador. Ao encostar, o inimigo é destruído (evita ficar preso
+                --    sobre o jogador) e o pulso player_hit avisa a FSM.
+                hit_v := '0';
+                for i in 0 to NUM_INIMIGOS-1 loop
+                    if active_reg(i) = '1' and morre(i) = '0' and
+                       nx(i) < px + PLAYER_SIZE and px < nx(i) + ENEMY_SIZE and
+                       ny(i) < py + PLAYER_SIZE and py < ny(i) + ENEMY_SIZE then
+                        morre(i) := '1';
+                        hit_v    := '1';
+                    end if;
+                end loop;
+
                 vivo := active_reg and not morre;
 
-                -- 4) Busca por slot livre
+                -- 5) Busca por slot livre
                 tem_livre  := false;
                 slot_livre := 0;
                 for i in 0 to NUM_INIMIGOS-1 loop
@@ -265,7 +289,7 @@ begin
                     end if;
                 end loop;
 
-                -- 5) Nascimento de novo inimigo numa borda aleatória
+                -- 6) Nascimento de novo inimigo numa borda aleatória
                 if tem_livre then
                     if timer = SPAWN_FRAMES-1 then
                         rx := to_integer(unsigned(lfsr(9 downto 0)));
@@ -337,6 +361,7 @@ begin
                 end loop;
                 active_reg <= vivo;
                 kill_reg   <= kill_v;
+                hit_reg    <= hit_v;
             end if;
         end if;
     end process;
@@ -344,6 +369,7 @@ begin
     -- Conversão das saídas
     enemies_active <= active_reg;
     coins_kill     <= kill_reg;
+    player_hit     <= hit_reg;
 
     gen_saidas: for i in 0 to NUM_INIMIGOS-1 generate
         enemies_x(i) <= std_logic_vector(to_unsigned(x_reg(i), 10));
