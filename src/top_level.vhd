@@ -48,6 +48,7 @@ architecture estrutural of main is
     signal enemies_x      : array_coord_inim;
     signal enemies_y      : array_coord_inim;
     signal coins_kill     : std_logic_vector(NUM_ITEMS-1 downto 0);
+    signal player_hit     : std_logic;
 
     -- Cor de 3 bits (1 por canal) gerada pelo gerador gráfico
     signal rgb : std_logic_vector(2 downto 0);
@@ -95,13 +96,15 @@ begin
         port map (
             clk          => Clock,
             reset        => '0',
+            frame_tick   => frame_tick,
             btn_reset    => Reset,
             score_bcd    => score_bcd,
-            -- Placeholder até a implementação do sistema de vidas (item 1.2)
-            sem_vidas    => '0',
-            -- Desconectado até a integração das telas no gerador_grafico
+            player_hit   => player_hit,
+            -- Desconectados até a integração das telas, vidas e piscada no gerador_grafico
             estado_atual => open,
-            jogo_ativo   => jogo_ativo
+            jogo_ativo   => jogo_ativo,
+            lives        => open,
+            player_state => open
         );
 
     -- Habilita os módulos de física (60 Hz) apenas durante ST_JOGANDO
@@ -148,8 +151,7 @@ begin
             enemies_x      => enemies_x,
             enemies_y      => enemies_y,
             coins_kill     => coins_kill,
-            -- Desconectado até a integração do sistema de vidas na modulo_fsm
-            player_hit     => open
+            player_hit     => player_hit
         );
 
     -- 8. Placar em 7 segmentos (canto superior esquerdo)

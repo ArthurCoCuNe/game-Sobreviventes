@@ -36,9 +36,15 @@ package game_package is
 
     -- MÁQUINA DE ESTADOS E REGRAS DA PARTIDA (PLACEHOLDERS AJUSTÁVEIS)
 
-    constant VIDAS_INICIAIS : integer := 5;   -- Placeholder até a definição final do sistema de vidas
-    constant SCORE_VITORIA  : integer := 100; -- Placeholder: pontuação necessária para vitória
+    constant VIDAS_INICIAIS    : integer := 5;   -- Placeholder até a definição final do sistema de vidas
+    constant INVINCIBLE_FRAMES : integer := 120; -- Invencibilidade após dano (120 frames = 2 s a 60 Hz)
+    constant SCORE_VITORIA     : integer := 100; -- Placeholder: pontuação necessária para vitória
 
     type estado_jogo is (ST_INICIO, ST_JOGANDO, ST_GAME_OVER, ST_WIN);
+
+    -- Estados visuais/lógicos do jogador (player_state de 2 bits para o gerador_grafico)
+    constant PLAYER_NORMAL     : std_logic_vector(1 downto 0) := "00";
+    constant PLAYER_INVENCIVEL : std_logic_vector(1 downto 0) := "01";
+    constant PLAYER_MORTO      : std_logic_vector(1 downto 0) := "10";
 
 end game_package;
