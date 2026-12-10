@@ -55,42 +55,40 @@ architecture logica of modulo_placar is
         others => "0000000"  -- Valores inválidos de BCD ficam apagados
     );
 
+    -- Máscara de zeros e vetor de detecção por dígito
+    constant DIG_ZEROS : std_logic_vector(0 to SCORE_DIGITS-1) := (others => '0');
+    signal dig_on      : std_logic_vector(0 to SCORE_DIGITS-1);
+    signal px          : integer range 0 to 1023;
+    signal py          : integer range 0 to 1023;
+
 begin
 
-    process(pixel_x, pixel_y, score_bcd)
-        variable px, py   : integer range 0 to 1023;
-        variable lx, ly   : integer range -1024 to 1023;
-        variable digito   : integer range 0 to 15;
-        variable seg      : std_logic_vector(6 downto 0);
-        variable aceso    : std_logic;
+    px <= to_integer(unsigned(pixel_x));
+    py <= to_integer(unsigned(pixel_y));
+
+    -- Gera um decodificador combinacional paralelo para cada dígito do placar
+    -- (evita variáveis temporárias em laço e elimina warnings Xst:646 de sinal não usado).
+    -- O dígito mais significativo é desenhado à esquerda (posição 0).
+    gen_digitos: for pos in 0 to SCORE_DIGITS-1 generate
+        constant X0  : integer := ORIG_X + pos * PITCH;
+        signal   seg : std_logic_vector(6 downto 0);
     begin
-        px := to_integer(unsigned(pixel_x));
-        py := to_integer(unsigned(pixel_y));
-        aceso := '0';
+        seg <= SEGMENTOS(to_integer(unsigned(
+            score_bcd(4*(SCORE_DIGITS-1-pos)+3 downto 4*(SCORE_DIGITS-1-pos)))));
 
-        -- O dígito mais significativo é desenhado à esquerda (posição 0)
-        for pos in 0 to SCORE_DIGITS-1 loop
-            lx := px - (ORIG_X + pos * PITCH);
-            ly := py - ORIG_Y;
+        dig_on(pos) <= '1' when
+            (px >= X0 and px < X0 + DIG_W and py >= ORIG_Y and py < ORIG_Y + DIG_H) and
+            ((seg(6) = '1' and py < ORIG_Y + SEG_T) or                                         -- a
+             (seg(5) = '1' and px >= X0 + DIG_W - SEG_T and py <= ORIG_Y + DIG_H / 2) or       -- b
+             (seg(4) = '1' and px >= X0 + DIG_W - SEG_T and py >= ORIG_Y + DIG_H / 2 - 1) or   -- c
+             (seg(3) = '1' and py >= ORIG_Y + DIG_H - SEG_T) or                                -- d
+             (seg(2) = '1' and px < X0 + SEG_T and py >= ORIG_Y + DIG_H / 2 - 1) or            -- e
+             (seg(1) = '1' and px < X0 + SEG_T and py <= ORIG_Y + DIG_H / 2) or                -- f
+             (seg(0) = '1' and py >= ORIG_Y + DIG_H / 2 - 2 and py <= ORIG_Y + DIG_H / 2))     -- g
+            else '0';
+    end generate;
 
-            if lx >= 0 and lx < DIG_W and ly >= 0 and ly < DIG_H then
-                digito := to_integer(unsigned(
-                    score_bcd(4*(SCORE_DIGITS-1-pos)+3 downto 4*(SCORE_DIGITS-1-pos))));
-                seg := SEGMENTOS(digito);
-
-                if (seg(6) = '1' and ly < SEG_T) or                                        -- a
-                   (seg(5) = '1' and lx >= DIG_W - SEG_T and ly <= DIG_H / 2) or           -- b
-                   (seg(4) = '1' and lx >= DIG_W - SEG_T and ly >= DIG_H / 2 - 1) or       -- c
-                   (seg(3) = '1' and ly >= DIG_H - SEG_T) or                               -- d
-                   (seg(2) = '1' and lx < SEG_T and ly >= DIG_H / 2 - 1) or                -- e
-                   (seg(1) = '1' and lx < SEG_T and ly <= DIG_H / 2) or                    -- f
-                   (seg(0) = '1' and ly >= DIG_H / 2 - 2 and ly <= DIG_H / 2) then         -- g
-                    aceso := '1';
-                end if;
-            end if;
-        end loop;
-
-        score_on <= aceso;
-    end process;
+    -- Pixel aceso se qualquer um dos dígitos estiver ativo na coordenada atual
+    score_on <= '1' when dig_on /= DIG_ZEROS else '0';
 
 end logica;
