@@ -35,7 +35,7 @@ Inspirado nas mecânicas de esquiva de *Undertale* e no desvio de obstáculos de
 
 1. [**Arquitetura, Diagrama Completo e Módulos**](01-arquitetura-e-modulos.md) — descrição do projeto, diagrama completo de funcionamento, pinagem (`.ucf`), parâmetros globais (`game_package.vhd`) e comunicação entre os 9 módulos internos.
 2. [**Máquinas de Estado (FSMs)**](02-maquinas-de-estado.md) — diagramas de estados, prioridades e funcionamento da `modulo_fsm`, sistema de vidas e invencibilidade (`player_state`), além dos controles sequenciais auxiliares.
-3. [**Testes e Simulações**](03-testes-e-simulacoes.md) — detalhamento dos 11 testbenches unitários e de integração validados no GHDL e GTKWave.
+3. [**Testes e Simulações**](03-testes-e-simulacoes.md) — detalhamento dos 12 testbenches unitários e de integração (incluindo `top_level_tb`) validados no GHDL e GTKWave.
 4. [**Experimentos em Sala e Evolução do Projeto**](04-experimentos-e-evolucao.md) — evolução do Marco 1 até a versão final, expansão VGA para 12 bits, otimizações de síntese no Xilinx ISE, resultados em bancada e tabela de ocupação.
 
 ---
@@ -64,14 +64,14 @@ flowchart LR
     INIM -->|"player_hit"| FSM
 
     MOED -->|"score_bcd"| PLAC["modulo_placar<br/>7 segmentos"]
-    MOV --> GRAF["gerador_grafico<br/>Prioridade + Blanking"]
+    MOV --> GRAF["gerador_grafico<br/>Sprites ROM + HUD + Telas 12b"]
     MOED --> GRAF
     INIM --> GRAF
     PLAC -->|"score_on"| GRAF
-    FSM -.->|"estado_atual, lives,<br/>player_state"| GRAF
-    VGA -->|"pixel_x, pixel_y,<br/>video_on"| GRAF
+    FSM -->|"estado_atual, lives,<br/>player_state"| GRAF
+    VGA -->|"pixel_x, pixel_y,<br/>video_on, frame_tick"| GRAF
 
-    GRAF -->|"RGB 3b -> 12b"| MON["Monitor VGA"]
+    GRAF -->|"VGA_R/G/B (12b)"| MON["Monitor VGA"]
     VGA -->|"h_sync, v_sync"| MON
 ```
 
@@ -94,7 +94,7 @@ flowchart LR
 │   ├── clock_div.vhd                   # Divisor de clock 50 MHz -> pulso de 25 MHz
 │   ├── debouncer.vhd                   # Filtro anti-repique (20 ms) para os 4 botoes direcionais
 │   ├── game_package.vhd                # Constantes globais, arrays, estado_jogo e player_state
-│   ├── gerador_grafico.vhd             # Multiplexador de camadas e blanking VGA
+│   ├── gerador_grafico.vhd             # Sprites em ROM, HUD de vidas, piscar, telas FSM e RGB 12b
 │   ├── modulo_fsm.vhd                  # FSM principal (4 estados), vidas e invencibilidade
 │   ├── modulo_inimigos.vhd             # LFSR 23-bit, perseguicao 2/3 e colisoes
 │   ├── modulo_moedas.vhd               # LFSR 20-bit, spawn de moedas, coleta e placar BCD
@@ -108,12 +108,13 @@ flowchart LR
 │   ├── debounce_tb.vhd                 # Testbench do debouncer
 │   ├── fsm_pausa_reset_fisica_tb.vhd   # Testbench integrado de pausa (game_tick) e reset
 │   ├── fsm_vidas_invencibilidade_tb.vhd# Testbench de vidas, invencibilidade e player_state
-│   ├── gerador_grafico_tb.vhd          # Testbench de prioridade grafica e blanking
+│   ├── gerador_grafico_tb.vhd          # Testbench de sprites, HUD de vidas, piscar, telas e RGB 12b
 │   ├── modulo_fsm_tb.vhd               # Testbench de transicoes e prioridades da FSM
 │   ├── modulo_inimigos_tb.vhd          # Testbench de inimigos, velocidade 2/3 e player_hit
 │   ├── modulo_moedas_tb.vhd            # Testbench de moedas, coins_kill e placar BCD
 │   ├── modulo_movimento_tb.vhd         # Testbench de movimento e limite do HUD
 │   ├── modulo_placar_tb.vhd            # Testbench do placar com visualizacao ASCII
+│   ├── top_level_tb.vhd                # Testbench de integracao completa da entidade main (top_level)
 │   └── vga_sync_tb.vhd                 # Testbench isolado do sincronizador VGA (2 quadros)
 │
 ├── main.bit                            # Bitstream sintetizado no Xilinx ISE 14.7 (Marco 1)

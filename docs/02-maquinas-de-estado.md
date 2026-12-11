@@ -116,7 +116,23 @@ Além da `modulo_fsm`, outros blocos operam com lógica sequencial síncrona bem
 - **`vga_sync` ([`src/vga_sync.vhd`](../src/vga_sync.vhd)):** percorre ciclicamente as 4 fases horizontais (*Display* `0..639`, *Front Porch* `640..655`, *Sync* `656..751`, *Back Porch* `752..799`) e verticais (*Display* `0..479`, *Front Porch* `480..489`, *Sync* `490..491`, *Back Porch* `492..524`), disparando `frame_tick` no encerramento de cada ciclo completo.
 - **`modulo_moedas` e `modulo_inimigos`:** cada slot (`0..3`) alterna entre inativo (`active_reg(i) = '0'`) e ativo (`active_reg(i) = '1'`), controlado por temporizadores de nascimento (`SPAWN_FRAMES`) e eventos de colisão (coleta, `coins_kill`, colisão entre inimigos ou `player_hit`). No `modulo_inimigos`, o registrador `acc` (`0..2`) implementa um ciclo de 3 estados para a velocidade fracionária `2/3` (`passo` = `2, 3, 3` pixels).
 
-> **[PENDENTE — Seção 2 da Checklist]:** caso algum módulo de interface gráfica ou animação (ex.: contador de piscada da invencibilidade ou animação de explosão em `PLAYER_MORTO`) seja adicionado ao `gerador_grafico.vhd`, documentar seu funcionamento/FSM nesta seção.
+- **`gerador_grafico` ([`src/gerador_grafico.vhd`](../src/gerador_grafico.vhd)) — Temporizador de piscar (`blink_cnt`):** mantém um contador sequencial de 3 bits (`unsigned(2 downto 0)`) sincronizado em `clk` com reset assíncrono `reset`. Fora do estado `PLAYER_INVENCIVEL` (`"01"`), `blink_cnt` é mantido em `"000"`, garantindo início determinístico com a nave visível ao sofrer dano. Durante `PLAYER_INVENCIVEL`, incrementa a cada pulso `frame_tick` (60 Hz) e o bit mais significativo `blink_cnt(2)` alterna a cada 4 quadros (`0..3` visível, `4..7` oculto → ~7,5 Hz), suprimindo o sprite do jogador (`player_on = '0'`) para revelar a camada inferior. Em `PLAYER_MORTO` (`"10"`), o sprite permanece visível pintado na cor de destaque de dano (`COR_JOGADOR_DANO = x"F51"`).
+
+```vhdl
+-- Trecho de src/gerador_grafico.vhd: temporizador de piscar na invencibilidade
+proc_blink : process (clk, reset)
+begin
+    if reset = '1' then
+        blink_cnt <= (others => '0');
+    elsif rising_edge(clk) then
+        if player_state /= PLAYER_INVENCIVEL then
+            blink_cnt <= (others => '0');
+        elsif frame_tick = '1' then
+            blink_cnt <= blink_cnt + 1;
+        end if;
+    end if;
+end process;
+```
 
 ---
 
