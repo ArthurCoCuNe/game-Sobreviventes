@@ -29,8 +29,11 @@ architecture estrutural of main is
     signal decb_limpo : std_logic_vector(3 downto 0);
 
     -- Sinais de controle da FSM principal
-    signal jogo_ativo : std_logic;
-    signal game_tick  : std_logic;
+    signal estado_atual : estado_jogo;
+    signal jogo_ativo   : std_logic;
+    signal lives        : std_logic_vector(2 downto 0);
+    signal player_state : std_logic_vector(1 downto 0);
+    signal game_tick    : std_logic;
 
     -- Sinais de posição do jogador vindos do modulo_movimento
     signal player_x   : std_logic_vector(9 downto 0);
@@ -50,8 +53,8 @@ architecture estrutural of main is
     signal coins_kill     : std_logic_vector(NUM_ITEMS-1 downto 0);
     signal player_hit     : std_logic;
 
-    -- Cor de 3 bits (1 por canal) gerada pelo gerador gráfico
-    signal rgb : std_logic_vector(2 downto 0);
+    -- Cor de 12 bits (4 bits por canal) gerada pelo gerador grafico
+    signal rgb : std_logic_vector(11 downto 0);
 
 begin
 
@@ -100,11 +103,11 @@ begin
             btn_reset    => Reset,
             score_bcd    => score_bcd,
             player_hit   => player_hit,
-            -- Saidas ainda nao ligadas no gerador_grafico
-            estado_atual => open,
+            -- Saidas conectadas ao gerador_grafico e ao controle da fisica
+            estado_atual => estado_atual,
             jogo_ativo   => jogo_ativo,
-            lives        => open,
-            player_state => open
+            lives        => lives,
+            player_state => player_state
         );
 
     -- Fisica so roda durante ST_JOGANDO
@@ -163,12 +166,18 @@ begin
             score_on  => score_on
         );
 
-    -- 9. Gerador Gráfico (fundo + HUD + moedas + jogador + inimigos + placar)
+    -- 9. Gerador Gráfico (sprites + HUD + vidas + telas da FSM em 12 bits)
     inst_gerador_grafico: entity work.gerador_grafico
         port map (
+            clk            => Clock,
+            reset          => Reset,
+            frame_tick     => frame_tick,
             video_on       => video_on,
             pixel_x        => pixel_x,
             pixel_y        => pixel_y,
+            estado_atual   => estado_atual,
+            lives          => lives,
+            player_state   => player_state,
             player_x       => player_x,
             player_y       => player_y,
             coins_active   => coins_active,
@@ -181,9 +190,9 @@ begin
             rgb            => rgb
         );
 
-    -- 10. Extensao RGB 3 bits -> 12 bits (replica cada canal nos 4 bits de saida)
-    VGA_R <= (others => rgb(2));
-    VGA_G <= (others => rgb(1));
-    VGA_B <= (others => rgb(0));
+    -- 10. Conexao direta RGB 12 bits (4 bits por canal do DAC VGA)
+    VGA_R <= rgb(11 downto 8);
+    VGA_G <= rgb(7 downto 4);
+    VGA_B <= rgb(3 downto 0);
 
 end estrutural;
