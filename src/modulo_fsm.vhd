@@ -109,13 +109,13 @@ begin
 
             when ST_JOGANDO =>
                 jogo_ativo <= '1';
-                -- Prioridade: reset manual, depois derrota, depois vitoria
+                -- Prioridade: reset manual, depois vitoria, depois derrota
                 if btn_pulso = '1' then
                     estado_next <= ST_INICIO;
-                elsif (lives_reg = 0) or (player_hit = '1' and inv_timer = 0 and lives_reg = 1) then
-                    estado_next <= ST_GAME_OVER;
                 elsif unsigned(score_bcd) >= unsigned(SCORE_VITORIA_BCD) then
                     estado_next <= ST_WIN;
+                elsif (lives_reg = 0) or (player_hit = '1' and inv_timer = 0 and lives_reg = 1) then
+                    estado_next <= ST_GAME_OVER;
                 end if;
 
             when ST_GAME_OVER =>

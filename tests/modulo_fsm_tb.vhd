@@ -173,7 +173,7 @@ begin
         assert estado_atual = ST_INICIO and jogo_ativo = '0'
             report "ERRO 7: esperado ST_INICIO ao sair de ST_GAME_OVER" severity error;
 
-        -- 8. Prioridade em ST_JOGANDO: derrota vence vitoria no mesmo ciclo
+        -- 8. Prioridade em ST_JOGANDO: vitoria vence derrota no mesmo ciclo
         toque_btn_reset(2);
         -- Reduz vidas ate restar exatamente 1 vida e espera invencibilidade acabar
         for k in 1 to VIDAS_INICIAIS - 1 loop
@@ -190,12 +190,12 @@ begin
         player_hit <= '1';
         tick_clk(1);
         player_hit <= '0';
-        assert estado_atual = ST_GAME_OVER
-            report "ERRO 8b: derrota deveria ter prioridade sobre vitoria no mesmo ciclo" severity error;
+        assert estado_atual = ST_WIN and to_integer(unsigned(lives)) = 1 and player_state = PLAYER_NORMAL
+            report "ERRO 8b: vitoria deveria ter prioridade sobre derrota no mesmo ciclo" severity error;
 
-        -- 9. Prioridade em ST_JOGANDO: btn_reset > derrota/vitoria
+        -- 9. Prioridade em ST_JOGANDO: btn_reset > vitoria/derrota
         score_bcd <= x"0000";
-        toque_btn_reset(2); -- ST_GAME_OVER -> ST_INICIO
+        toque_btn_reset(2); -- ST_WIN -> ST_INICIO
         toque_btn_reset(2); -- ST_INICIO -> ST_JOGANDO
         assert estado_atual = ST_JOGANDO
             report "ERRO 9a: esperado ST_JOGANDO" severity error;
