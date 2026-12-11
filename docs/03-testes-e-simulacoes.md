@@ -17,10 +17,11 @@ Todos os módulos de `src/` possuem cobertura de simulação em `tests/`, valida
 | [`modulo_moedas_tb.vhd`](../tests/modulo_moedas_tb.vhd) | `modulo_moedas` | Spawn periódico, limites, `COIN_MIN_DIST`, persistência, coleta fora de ordem, `coins_kill` e BCD | Aprovado |
 | [`modulo_inimigos_tb.vhd`](../tests/modulo_inimigos_tb.vhd) | `modulo_inimigos` | Spawn nas bordas, `ENEMY_MIN_DIST_PLAYER`, velocidade 2/3 (`8 px / 3 frames`), colisões (`coins_kill`, `player_hit`) | Aprovado |
 | [`modulo_placar_tb.vhd`](../tests/modulo_placar_tb.vhd) | `modulo_placar` | Decodificação de segmentos e conferência visual ASCII dos dígitos `0..9` (`1080`, `2345`, `6789`) | Aprovado |
-| [`gerador_grafico_tb.vhd`](../tests/gerador_grafico_tb.vhd) | `gerador_grafico` | Cores da paleta, linha do HUD, prioridade de camadas (`score > enemy > player > coin > hud > fundo`) e blanking | Aprovado *(atualizar após Seção 2)* |
+| [`gerador_grafico_tb.vhd`](../tests/gerador_grafico_tb.vhd) | `gerador_grafico` | RGB 12 bits, sprites/transparência (nave, moeda, inimigo), prioridade das 7 camadas, HUD de vidas (`0..5`), piscar (`blink_cnt`), dano (`PLAYER_MORTO`), telas FSM e blanking | Aprovado |
 | [`modulo_fsm_tb.vhd`](../tests/modulo_fsm_tb.vhd) | `modulo_fsm` | Todas as transições de estado, borda em `btn_reset`, limiar 99 vs 100 pontos, prioridades e reset assíncrono | Aprovado |
 | [`fsm_vidas_invencibilidade_tb.vhd`](../tests/fsm_vidas_invencibilidade_tb.vhd) | `modulo_fsm` | Carga de `VIDAS_INICIAIS`, janela exata de `INV_FRAMES`, hits ignorados, `PLAYER_MORTO` e recarga | Aprovado |
 | [`fsm_pausa_reset_fisica_tb.vhd`](../tests/fsm_pausa_reset_fisica_tb.vhd) | `modulo_fsm` + física completa | Integração de `game_tick` e `Reset` com movimento, moedas e inimigos até Game Over real | Aprovado |
+| [`top_level_tb.vhd`](../tests/top_level_tb.vhd) | `main` (`top_level.vhd` completo) | Integração ponta a ponta de todos os 9 submódulos: `h_sync`/`v_sync`, blanking `x"000"`, tela `ST_INICIO` (`START`) e transição via `Reset` para `ST_JOGANDO` (HUD, placar, corações e nave) | Aprovado |
 
 ---
 
@@ -62,9 +63,16 @@ Valida em 2 fases completas (com 40 nascimentos, 36 mortes e 19 colisões com o 
 
 ### 3.3.4. Placar 7 Segmentos e Gerador Gráfico — [`tests/modulo_placar_tb.vhd`](../tests/modulo_placar_tb.vhd) e [`tests/gerador_grafico_tb.vhd`](../tests/gerador_grafico_tb.vhd)
 - `modulo_placar_tb` valida segmentos acesos/apagados com `assert` e imprime no console o desenho ASCII dos placares `1080`, `2345` e `6789` para conferência visual.
-- `gerador_grafico_tb` testa os limites exatos de cada caixa (jogador, moeda, inimigo, linha do HUD), prioridade entre elementos sobrepostos e blanking (`video_on = '0'`).
+- `gerador_grafico_tb` executa 7 blocos automatizados com `assert` validando:
+  1. Sprite `16×16` do jogador, transparência interna/externa, linha do HUD e *blanking* (`video_on = '0'` → `x"000"`);
+  2. Sprite `8×8` da moeda, transparência e supressão quando inativa;
+  3. Sprite `14×14` do inimigo, transparência (crateras/bordas) e supressão quando inativo;
+  4. Prioridade estrita das 7 camadas (`placar > HUD de vidas > inimigos > jogador > moedas > linha do HUD > fundo`) e transparência entre camadas sobrepostas;
+  5. HUD de vidas de `0` até `VIDAS_INICIAIS` (`5`) corações;
+  6. Piscar da invencibilidade ao longo de pulsos de `frame_tick` (`blink_cnt`: frames 0..3 visível, 4..7 oculto, 8 visível) e cor de dano `x"F51"` em `PLAYER_MORTO`;
+  7. Renderização das telas `ST_INICIO` (`"START"`), `ST_GAME_OVER` (`"GAME OVER"` + placar final visível) e `ST_WIN` (`"WIN"` + placar e vidas restantes visíveis).
 
-> **[PENDENTE — Seção 2 da Checklist]:** atualizar `gerador_grafico_tb.vhd` e esta subseção após a adição dos sprites, corações de vidas, piscada de invencibilidade e telas de Início / Game Over / Vitória.
+> **[PENDENTE — Imagens GTKWave]:** gerar e anexar capturas de forma de onda de `gerador_grafico_tb` em `docs/img/`.
 
 ---
 
@@ -84,7 +92,14 @@ Instancia simultaneamente `modulo_fsm`, `modulo_movimento`, `modulo_moedas` e `m
 4. **Congelamento em `ST_GAME_OVER`:** 25 frames adicionais com direcionais ativos não alteram posição do jogador, moedas, inimigos nem placar.
 5. **Reinício via `Reset`:** retorna para `ST_INICIO`, reposiciona o jogador em `(312, 232)`, limpa moedas/inimigos, zera `score_bcd`, recarrega `lives = 5` e mantém a física novamente pausada.
 
-> **[PENDENTE — Imagens GTKWave]:** gerar os arquivos `.vcd`/`.ghw` dos testbenches da FSM e anexar capturas das formas de onda em `docs/img/` destacando as transições `ST_INICIO -> ST_JOGANDO -> ST_GAME_OVER -> ST_INICIO` e a janela `PLAYER_INVENCIVEL`.
+### 3.4.4. Integração Ponta a Ponta do Top Level — [`tests/top_level_tb.vhd`](../tests/top_level_tb.vhd)
+Instancia diretamente a entidade estrutural completa `main` ([`src/top_level.vhd`](../src/top_level.vhd)) com clock real de 50 MHz (`20 ns`) e varredura VGA real (`clock_div` + `vga_sync`), comprovando sem forçar sinais internos:
+1. **Sincronismo e Blanking:** geração periódica dos pulsos `h_sync = '0'` e `v_sync = '0'` e garantia de `VGA_R = VGA_G = VGA_B = "0000"` (`x"000"`) durante todo o intervalo de blanking.
+2. **Tela Inicial (`ST_INICIO`):** no quadro inicial após *power-on*, presença do fundo espacial (`x"002"`) e dos pixels do título `"START"` (`x"3EF"`), sem desenhar linha do HUD, placar nem nave.
+3. **Transição via `Reset` para `ST_JOGANDO`:** após pulso no botão `Reset` (`R13`), o quadro seguinte passa a exibir todos os elementos integrados na saída física de 12 bits: placar inicial `0000` (`x"FFF"`), corações de vida no HUD (`x"F14"`), linha divisória do HUD (`x"26F"`) e sprite da nave (`x"2EF"`).
+4. **Retorno para `ST_INICIO`:** um novo pulso em `Reset` retorna o sistema à tela inicial (`"START"`, sem elementos de gameplay).
+
+> **[PENDENTE — Imagens GTKWave]:** gerar os arquivos `.vcd`/`.ghw` dos testbenches da FSM e do `top_level_tb` e anexar capturas das formas de onda em `docs/img/` destacando as transições `ST_INICIO -> ST_JOGANDO -> ST_GAME_OVER -> ST_INICIO` e a janela `PLAYER_INVENCIVEL`.
 
 ---
 

@@ -21,12 +21,12 @@ Na primeira etapa prática em laboratório, compilamos e gravamos o bitstream in
 
 No marco parcial, o `gerador_grafico` enviava apenas 1 bit por canal ligado diretamente ao bit mais significativo de cada canal no conector VGA (`C8`, `D6`, `C9`). No monitor físico, isso acionava somente metade da tensão do DAC resistivo de 4 bits da placa, deixando as cores com cerca de metade do brilho.
 
-**Solução adotada:** mantivemos a paleta interna de 3 bits (8 cores) no `gerador_grafico` e expandimos os pinos em [`pinagem.ucf`](../pinagem.ucf) e [`src/top_level.vhd`](../src/top_level.vhd) para acionar todos os 4 pinos de cada canal (`VGA_R`, `VGA_G` e `VGA_B`), replicando cada bit:
+**Solução adotada:** expandimos os pinos em [`pinagem.ucf`](../pinagem.ucf) e [`src/top_level.vhd`](../src/top_level.vhd) para acionar todos os 4 pinos de cada canal (`VGA_R`, `VGA_G` e `VGA_B`). Inicialmente foi usada replicação de 3 bits para 12 bits e, na versão final integrada, o [`gerador_grafico.vhd`](../src/gerador_grafico.vhd) passou a gerar diretamente uma paleta completa de **12 bits** (`rgb(11 downto 0)`, 4 bits por canal) ligada diretamente aos pinos do DAC:
 
 ```vhdl
-VGA_R <= (others => rgb(2));
-VGA_G <= (others => rgb(1));
-VGA_B <= (others => rgb(0));
+VGA_R <= rgb(11 downto 8);
+VGA_G <= rgb(7 downto 4);
+VGA_B <= rgb(3 downto 0);
 ```
 
 ---
@@ -41,6 +41,7 @@ Durante a evolução dos módulos de moedas, placar e inimigos, aplicamos ajuste
    - Em `modulo_inimigos.vhd`, o laço de colisão inimigo × inimigo foi ajustado para `0 to NUM_INIMIGOS-2`, evitando iteração vazia (`Xst:821`).
    - Em `modulo_moedas.vhd` e `modulo_inimigos.vhd`, os vetores de posição foram separados em `0..639` (X) e `0..479` (Y) para evitar bits superiores constantemente em `'0'`.
 3. **Restrição de clock de 50 MHz (`pinagem.ucf`):** adicionada `NET "Clock" PERIOD = 20.0ns HIGH 50% ;` para validação de timing pelo *Place & Route*.
+4. **Sprites em ROM e escalamento por potências de 2 (`gerador_grafico.vhd`):** os bitmaps da nave (`16×16`), moedas (`8×8`), inimigos (`14×14`), corações de vida (`10×10` em escala 2×) e fonte `5×7` (`START`, `GAME OVER`, `WIN` em escala 8×8 e células de `64` px) foram estruturados com deslocamento/fatiamento de bits (`rel_x(9 downto 6)`, `rel_x(5 downto 3)`, `rel_y(4 downto 1)`), sem divisores nem operadores de módulo.
 
 ---
 
@@ -54,7 +55,7 @@ Durante a evolução dos módulos de moedas, placar e inimigos, aplicamos ajuste
 
 ## 4.5. Síntese Final e Validação em Bancada (Spartan-3AN)
 
-> **[PENDENTE — Após conclusão da Seção 2 da Checklist e teste final em laboratório]:** preencher a tabela e o checklist abaixo após sintetizar o projeto integrado no Xilinx ISE 14.7 e gravar na placa física.
+> **[PENDENTE — Após síntese final no ISE e teste em laboratório]:** preencher a tabela e o checklist abaixo após sintetizar o projeto integrado no Xilinx ISE 14.7 e gravar na placa física.
 
 ### Utilização de Recursos na FPGA (Relatório XST / Map / PAR)
 
