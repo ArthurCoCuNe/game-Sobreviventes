@@ -17,10 +17,11 @@ Todos os módulos de `src/` possuem cobertura de simulação em `tests/`, valida
 | [`modulo_moedas_tb.vhd`](../tests/modulo_moedas_tb.vhd) | `modulo_moedas` | Spawn periódico, limites, `COIN_MIN_DIST`, persistência, coleta fora de ordem, `coins_kill` e BCD | Aprovado |
 | [`modulo_inimigos_tb.vhd`](../tests/modulo_inimigos_tb.vhd) | `modulo_inimigos` | Spawn nas bordas, `ENEMY_MIN_DIST_PLAYER`, velocidade 2/3 (`8 px / 3 frames`), colisões (`coins_kill`, `player_hit`) | Aprovado |
 | [`modulo_placar_tb.vhd`](../tests/modulo_placar_tb.vhd) | `modulo_placar` | Decodificação de segmentos e conferência visual ASCII dos dígitos `0..9` (`1080`, `2345`, `6789`) | Aprovado |
-| [`gerador_grafico_tb.vhd`](../tests/gerador_grafico_tb.vhd) | `gerador_grafico` | Cores da paleta, linha do HUD, prioridade de camadas (`score > enemy > player > coin > hud > fundo`) e blanking | Aprovado *(atualizar após Seção 2)* |
+| [`gerador_grafico_tb.vhd`](../tests/gerador_grafico_tb.vhd) | `gerador_grafico` | Sprites 12 bits + transparência, prioridade de 7 camadas, HUD de vidas (`0..5`), piscada de invencibilidade, cor de dano e telas da FSM | Aprovado |
 | [`modulo_fsm_tb.vhd`](../tests/modulo_fsm_tb.vhd) | `modulo_fsm` | Todas as transições de estado, borda em `btn_reset`, limiar 99 vs 100 pontos, prioridades e reset assíncrono | Aprovado |
 | [`fsm_vidas_invencibilidade_tb.vhd`](../tests/fsm_vidas_invencibilidade_tb.vhd) | `modulo_fsm` | Carga de `VIDAS_INICIAIS`, janela exata de `INV_FRAMES`, hits ignorados, `PLAYER_MORTO` e recarga | Aprovado |
 | [`fsm_pausa_reset_fisica_tb.vhd`](../tests/fsm_pausa_reset_fisica_tb.vhd) | `modulo_fsm` + física completa | Integração de `game_tick` e `Reset` com movimento, moedas e inimigos até Game Over real | Aprovado |
+| [`top_level_tb.vhd`](../tests/top_level_tb.vhd) | `main` (sistema completo) | Integração ponta a ponta apenas pelos pinos externos: `ST_INICIO` (`START`), 1 quadro completo em `ST_JOGANDO` e retorno via `Reset` | Aprovado |
 
 ---
 
@@ -41,8 +42,6 @@ Simula **2 quadros completos** (`1.680.000` ciclos de 50 MHz = `33,6 ms` de temp
 ### 3.2.3. Debouncer — [`tests/debounce_tb.vhd`](../tests/debounce_tb.vhd)
 Configurado com janela de `10 ms` a 50 MHz, valida quatro etapas: reset inicial, pressionamento do botão 0 com 6 oscilações de repique (`100–300 µs`, todas filtradas), soltura com 4 oscilações de repique e acionamento simultâneo dos botões 1 e 2.
 
-> **[PENDENTE — Imagens GTKWave]:** anexar capturas de forma de onda do GTKWave em `docs/img/` para `vga_sync_tb` e `debounce_tb`.
-
 ---
 
 ## 3.3. Testes de Física, Placar e Gráficos
@@ -61,10 +60,15 @@ Valida em 2 fases completas (com 40 nascimentos, 36 mortes e 19 colisões com o 
 - Inimigos respeitam `HUD_HEIGHT` mesmo se o jogador estiver posicionado na faixa superior.
 
 ### 3.3.4. Placar 7 Segmentos e Gerador Gráfico — [`tests/modulo_placar_tb.vhd`](../tests/modulo_placar_tb.vhd) e [`tests/gerador_grafico_tb.vhd`](../tests/gerador_grafico_tb.vhd)
-- `modulo_placar_tb` valida segmentos acesos/apagados com `assert` e imprime no console o desenho ASCII dos placares `1080`, `2345` e `6789` para conferência visual.
-- `gerador_grafico_tb` testa os limites exatos de cada caixa (jogador, moeda, inimigo, linha do HUD), prioridade entre elementos sobrepostos e blanking (`video_on = '0'`).
-
-> **[PENDENTE — Seção 2 da Checklist]:** atualizar `gerador_grafico_tb.vhd` e esta subseção após a adição dos sprites, corações de vidas, piscada de invencibilidade e telas de Início / Game Over / Vitória.
+- **`modulo_placar_tb`:** valida segmentos acesos/apagados com `assert` e imprime no console o desenho ASCII dos placares `1080`, `2345` e `6789` para conferência visual.
+- **`gerador_grafico_tb`:** atualizado para validar a paleta nativa de 12 bits em **7 baterias de testes automáticos**:
+  1. Sprite da nave (`16 × 16`), transparência nos cantos e na cabine vazada, linha do HUD e blanking (`x"000"`).
+  2. Sprite da moeda (`8 × 8`), transparência interna e desativação quando `coins_active = '0'`.
+  3. Sprite do asteroide (`14 × 14`), crateras transparentes e desativação quando `enemies_active = '0'`.
+  4. Prioridade completa de 7 camadas (`placar > HUD vidas > inimigos > jogador > moedas > linha HUD > fundo`) e transparência entre camadas sobrepostas (revelando moeda, jogador ou linha do HUD através dos pixels `'0'` de sprites acima).
+  5. HUD de vidas para todos os valores `lives = 5, 4, 3, 2, 1, 0`, confirmando os corações acesos/apagados em `X = 512..627`.
+  6. Feedback visual: alternância exata da piscada de invencibilidade (`blink_cnt(2)` oculta nos frames 4..7 e reaparece no frame 8) e cor de dano `COR_JOGADOR_DANO` (`x"F51"`) em `PLAYER_MORTO` preservando transparência.
+  7. Telas da FSM: `"START"` em `ST_INICIO` (ocultando HUD/sprites), `"GAME OVER"` em `ST_GAME_OVER` (mantendo placar e linha do HUD) e `"WIN"` em `ST_WIN` (mantendo placar, vidas restantes e linha do HUD), todas com blanking verificado.
 
 ---
 
@@ -84,7 +88,11 @@ Instancia simultaneamente `modulo_fsm`, `modulo_movimento`, `modulo_moedas` e `m
 4. **Congelamento em `ST_GAME_OVER`:** 25 frames adicionais com direcionais ativos não alteram posição do jogador, moedas, inimigos nem placar.
 5. **Reinício via `Reset`:** retorna para `ST_INICIO`, reposiciona o jogador em `(312, 232)`, limpa moedas/inimigos, zera `score_bcd`, recarrega `lives = 5` e mantém a física novamente pausada.
 
-> **[PENDENTE — Imagens GTKWave]:** gerar os arquivos `.vcd`/`.ghw` dos testbenches da FSM e anexar capturas das formas de onda em `docs/img/` destacando as transições `ST_INICIO -> ST_JOGANDO -> ST_GAME_OVER -> ST_INICIO` e a janela `PLAYER_INVENCIVEL`.
+### 3.4.4. Integração Ponta a Ponta do Top Level — [`tests/top_level_tb.vhd`](../tests/top_level_tb.vhd)
+Instancia diretamente `entity main` e valida todo o sistema interligado observando **apenas os pinos externos da FPGA** (`Clock`, `Reset`, `decb`, `h_sync`, `v_sync` e `VGA_R/G/B`), em três fases:
+1. **Fase 1 (`ST_INICIO`, 256 linhas):** valida 256 pulsos de `h_sync`, blanking preto (`x"000"`), renderização do título `"START"` (`COR_TITULO_INICIO`) e ausência completa de jogador, placar, vidas e linha do HUD.
+2. **Fase 2 (`Reset` → `ST_JOGANDO`, 1 quadro completo = 525 linhas):** valida exatamente `525` pulsos de `h_sync`, `1` pulso de `v_sync`, blanking preto, desaparecimento de `"START"` e presença de todos os elementos do jogo ativo na tela (`px_placar = 816`, `px_vida = 1240`, `px_hud = 1280` e `px_jogador = 130` pixels amostrados no quadro).
+3. **Fase 3 (novo pulso de `Reset` → retorno a `ST_INICIO`, 32 linhas do HUD):** valida a remoção imediata do placar, corações e linha do HUD ao reiniciar a partida.
 
 ---
 

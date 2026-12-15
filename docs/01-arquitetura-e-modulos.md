@@ -20,8 +20,7 @@ O design combina movimentação livre em 8 direções (inspirada em fases de des
   - *Inimigo × Jogador:* o inimigo é destruído e um pulso `player_hit` é enviado à FSM.
 - **Vidas, Invencibilidade e Condições de Fim de Jogo:** o jogador começa com `VIDAS_INICIAIS = 5` vidas. Ao sofrer dano, perde `1` vida e ganha `120` frames (`2 s`) de invencibilidade. Ao zerar as vidas, entra em `ST_GAME_OVER`; ao atingir `SCORE_VITORIA = 100` pontos, entra em `ST_WIN`.
 - **Constantes Globais:** todas as constantes foram definidas no arquivo `game_package.vhd`, de forma a facilitar a mudança de características do jogo (velocidades, tamanhos, quantidade de vidas e de pontos para vitória), conforme detalhado na [Seção 1.4](#14-pacote-central-srcgame_packagevhd).
-
-> **[PENDENTE — Seção 2 da Checklist]:** atualizar esta seção com a descrição final dos *sprites* (nave/personagem, moedas e inimigos), exibição gráfica das vidas (corações no HUD), efeito visual de piscada durante a invencibilidade e layout das telas de Início, Game Over e Vitória assim que forem integrados ao `gerador_grafico.vhd`.
+- **Gráficos em 12 bits, HUD e Telas da FSM:** os elementos são desenhados por *sprites* bitmap com transparência (nave espacial `16 × 16`, moeda arredondada `8 × 8` e asteroide irregular `14 × 14`) sobre fundo azul-escuro espacial (`x"002"`). A faixa superior exibe o placar de 7 segmentos à esquerda e até `5` corações de vida à direita (`10 × 10` escalados em 2×). Durante a invencibilidade (`PLAYER_INVENCIVEL`), a nave pisca a ~`7,5 Hz`; em `PLAYER_MORTO`, recebe cor de destaque laranja-vermelho (`x"F51"`). Fora da partida, o vídeo exibe as telas centralizadas `"START"`, `"GAME OVER"` (mantendo placar final) e `"WIN"` (mantendo placar final e vidas restantes).
 
 ---
 
@@ -50,11 +49,11 @@ flowchart TB
         INIM["modulo_inimigos<br/>(modulo_inimigos.vhd)<br/>LFSR 23b + Perseguicao 2/3 + Colisoes"]
 
         PLAC["modulo_placar<br/>(modulo_placar.vhd)<br/>Decodificador 7-seg (4 digitos)"]
-        GRAF["gerador_grafico<br/>(gerador_grafico.vhd)<br/>Prioridade de camadas + Blanking"]
-        DAC["Extensao RGB<br/>3 bits -> 12 bits"]
+        GRAF["gerador_grafico<br/>(gerador_grafico.vhd)<br/>Sprites 12b + HUD Vidas + Piscada + Telas FSM"]
 
         DIV -->|"tick_rate (25 MHz)"| VGA
         VGA -->|"frame_tick (60 Hz)"| FSM
+        VGA -->|"frame_tick (60 Hz)"| GRAF
         VGA -->|"frame_tick (60 Hz)"| GATE
         FSM -->|"jogo_ativo"| GATE
 
@@ -77,12 +76,11 @@ flowchart TB
         INIM -->|"player_hit (1 ciclo)"| FSM
         INIM -->|"enemies_active, enemies_x, enemies_y"| GRAF
 
-        FSM -.->|"estado_atual, lives, player_state<br/>[integracao grafica pendente]"| GRAF
+        FSM -->|"estado_atual, lives, player_state"| GRAF
 
         VGA -->|"pixel_x, pixel_y"| PLAC
         VGA -->|"pixel_x, pixel_y, video_on"| GRAF
         PLAC -->|"score_on"| GRAF
-        GRAF -->|"rgb[2:0]"| DAC
     end
 
     subgraph EXT_OUT ["Saida Fisica (Monitor VGA)"]
@@ -93,10 +91,8 @@ flowchart TB
     RST -.-> TOP
     BTN --> DEB
     VGA -->|"h_sync (C11), v_sync (B11)"| MON
-    DAC -->|"VGA_R/G/B[3:0]"| MON
+    GRAF -->|"rgb[11:0] -> VGA_R/G/B[3:0]"| MON
 ```
-
-> **[PENDENTE — Diagrama RTL Final]:** após a integração dos módulos da Seção 2 da checklist e síntese final no Xilinx ISE, exportar e anexar aqui o *RTL Schematic* atualizado em `docs/img/rtl_final.png` (para referência do marco parcial, o esquemático anterior está salvo em [`relatorio parcial/imagens/rtlschematic.png`](../relatorio%20parcial/imagens/rtlschematic.png)).
 
 ---
 
@@ -126,9 +122,7 @@ Todas as conexões físicas com a placa estão definidas em [`pinagem.ucf`](../p
 - **Pixel Clock:** `25 MHz` (pulso `tick_rate` gerado a cada 2 ciclos de 50 MHz pelo `clock_div`).
 - **Varredura horizontal:** `800` ciclos de 25 MHz por linha (`0..639` área visível; `h_sync = '0'` entre `656` e `751`).
 - **Varredura vertical:** `525` linhas por quadro (`0..479` área visível; `v_sync = '0'` entre `490` e `491`).
-- **Cor (12 bits):** o `gerador_grafico` gera `rgb(2 downto 0)` (8 cores) e o `top_level.vhd` replica cada bit nos 4 pinos do respectivo canal (`VGA_R <= (others => rgb(2))`, etc.), entregando brilho máximo no DAC de 12 bits da placa e forçando preto (`"000"`) fora da área visível (`video_on = '0'`).
-
-> **[PENDENTE — Seção 2 da Checklist]:** caso o `gerador_grafico` passe a usar mais de 8 cores (RGB completo de 12 bits para sprites/telas), atualizar o parágrafo acima e a conexão de `rgb` no diagrama.
+- **Cor (12 bits nativos):** o `gerador_grafico` produz diretamente `rgb(11 downto 0)` (4 bits por canal, paleta customizada de 12 cores dentro das 4.096 possíveis no DAC da placa), ligado sem conversão em `VGA_R <= rgb(11 downto 8)`, `VGA_G <= rgb(7 downto 4)` e `VGA_B <= rgb(3 downto 0)`. Fora da área visível (`video_on = '0'`), a saída é forçada em `x"000"` (blanking obrigatório).
 
 ---
 
@@ -160,7 +154,7 @@ O arquivo [`src/game_package.vhd`](../src/game_package.vhd) centraliza os parâm
 ## 1.5. Comunicação e Funcionamento dos Módulos Internos
 
 ### 1.5.1. `main` ([`src/top_level.vhd`](../src/top_level.vhd))
-Módulo estrutural topo da hierarquia. Interliga os 9 submódulos e gera o sinal de controle `game_tick <= frame_tick and jogo_ativo`, garantindo que a física (`modulo_movimento`, `modulo_moedas` e `modulo_inimigos`) avance apenas durante `ST_JOGANDO` sem interromper a varredura VGA.
+Módulo estrutural topo da hierarquia. Interliga os 9 submódulos, conecta `estado_atual`, `lives`, `player_state` e `frame_tick` da FSM/VGA ao `gerador_grafico`, repassa `rgb(11 downto 0)` diretamente aos canais `VGA_R/G/B(3 downto 0)` e gera `game_tick <= frame_tick and jogo_ativo`, garantindo que a física avance apenas durante `ST_JOGANDO` sem interromper a varredura VGA.
 
 ### 1.5.2. `clock_div` ([`src/clock_div.vhd`](../src/clock_div.vhd)) e `vga_sync` ([`src/vga_sync.vhd`](../src/vga_sync.vhd))
 - **`clock_div`:** inverte `clk_25mhz_reg` a cada borda de subida de 50 MHz, gerando o pulso de habilitação `tick_rate` a 25 MHz (mantendo todo o projeto no domínio único de clock de 50 MHz).
@@ -194,22 +188,34 @@ Estruturado em quatro processos:
 Módulo puramente combinacional que renderiza os 4 dígitos BCD no canto superior esquerdo (dentro de `HUD_HEIGHT = 32`), usando 4 decodificadores paralelos de 7 segmentos (`for ... generate`). Cada dígito ocupa `16 × 24` pixels com traço de `3` pixels e espaçamento (`PITCH`) de `20` pixels.
 
 ### 1.5.9. `gerador_grafico` ([`src/gerador_grafico.vhd`](../src/gerador_grafico.vhd))
-Módulo combinacional que verifica a pertinência do pixel `(pixel_x, pixel_y)` a cada elemento e aplica multiplexação de cores por prioridade com *blanking* obrigatório (`video_on = '0'` → `"000"`):
+Módulo misto (um processo sequencial `proc_blink` para o piscar da invencibilidade e seis blocos combinacionais de renderização e multiplexação) que gera a saída nativa **RGB de 12 bits (`rgb(11 downto 0)`)** com *blanking* obrigatório (`video_on = '0'` → `x"000"`):
 
-| Prioridade | Elemento | Cor atual (`rgb`) |
+- **ROMs de *Sprites* com transparência (`'1'` = pixel desenhado, `'0'` = transparente):**
+  - `SPRITE_JOGADOR` (`16 × 16`): nave espacial com cabine vazada, asas e propulsores (`x"2EF"` ciano espacial).
+  - `SPRITE_MOEDA` (`8 × 8`): moeda arredondada com detalhe interno vazado (`x"FD0"` amarelo-ouro).
+  - `SPRITE_INIMIGO` (`14 × 14`): asteroide com contorno irregular e crateras transparentes (`x"E22"` vermelho intenso).
+  - Como os bits `'0'` dos bitmaps mantêm o sinal `*_on` em `'0'`, elementos em camadas inferiores aparecem através das regiões transparentes de camadas superiores.
+- **HUD de Vidas (`proc_lives`):** desenha até `VIDAS_INICIAIS` (`5`) corações em vermelho-rubi (`x"F14"`) no canto superior direito (`X = 512..627`, `Y = 5..24`, `HEART_PITCH = 24`). O bitmap base `SPRITE_CORACAO` (`10 × 10`) é escalado para `20 × 20` pixels por deslocamento de 1 bit (`rel_x(4 downto 1)` e `rel_y(4 downto 1)`), sem multiplicador ou divisor.
+- **Feedback de Invencibilidade e Dano (`proc_blink` e `proc_player`):** durante `PLAYER_INVENCIVEL`, `blink_cnt` (3 bits) incrementa a cada `frame_tick`, e `blink_cnt(2)` oculta a nave em ciclos de 4 quadros visível / 4 quadros oculto (~`7,5 Hz` a 60 Hz). Em `PLAYER_MORTO`, o sprite da nave é pintado em laranja-vermelho (`COR_JOGADOR_DANO = x"F51"`).
+- **Telas da FSM (`proc_text` + `FONT_ROM`):** fonte bitmap `5 × 7` de 13 glifos (`espaço, A, E, G, I, M, N, O, R, S, T, V, W`) escalada em `8 × 8` pixels por bit (caractere `40 × 56` px em célula de `64` px via fatiamento `rel_x(9:6)` e `rel_x(5:3)`):
+  - `ST_INICIO`: exibe `"START"` centralizado em `X0 = 172, Y0 = 228` (`x"3EF"` ciano vibrante), ocultando HUD e sprites.
+  - `ST_GAME_OVER`: exibe `"GAME OVER"` em `X0 = 44, Y0 = 228` (`x"F22"` vermelho vivo), mantendo placar final e linha do HUD visíveis.
+  - `ST_WIN`: exibe `"WIN"` em `X0 = 236, Y0 = 228` (`x"3F5"` verde-esmeralda), mantendo placar final, corações de vidas restantes e linha do HUD visíveis.
+
+#### Prioridade de Camadas em `ST_JOGANDO` e Paleta de 12 Bits
+
+| Prioridade | Elemento | Constante / Cor 12 bits (`rgb`) |
 | :---: | :--- | :--- |
-| 1 | Placar (`score_on`) | Branco (`"111"`) |
-| 2 | Inimigos (`enemy_on`) | Vermelho (`"100"`) |
-| 3 | Jogador (`player_on`) | Ciano (`"011"`) |
-| 4 | Moedas (`coin_on`) | Amarelo (`"110"`) |
-| 5 | Linha separadora do HUD (`hud_on`, `y = 30..31`) | Azul (`"001"`) |
-| 6 | Fundo | Preto (`"000"`) |
+| 0 | Blanking (`video_on = '0'`) | `COR_PRETO` (`x"000"`) |
+| 1 | Placar (`score_on`) | `COR_PLACAR` (`x"FFF"` — branco) |
+| 2 | HUD de vidas (`life_on`) | `COR_VIDA` (`x"F14"` — vermelho-rubi) |
+| 3 | Inimigos (`enemy_on`) | `COR_INIMIGO` (`x"E22"` — vermelho intenso) |
+| 4 | Jogador (`player_on`) | `COR_JOGADOR` (`x"2EF"` — ciano) ou `COR_JOGADOR_DANO` (`x"F51"` — laranja-vermelho) |
+| 5 | Moedas (`coin_on`) | `COR_MOEDA` (`x"FD0"` — amarelo-ouro) |
+| 6 | Linha separadora do HUD (`hud_on`, `y = 30..31`) | `COR_HUD_LINHA` (`x"26F"` — azul brilhante) |
+| 7 | Fundo | `COR_FUNDO` (`x"002"` — azul-escuro espacial) |
 
-> **[PENDENTE — Seção 2 da Checklist]:** completar esta subseção após a implementação da Paola no `gerador_grafico.vhd`:
-> - ROM/bitmaps de *sprites* para jogador, moedas e inimigos;
-> - Exibição das vidas restantes (`lives`) no HUD (canto superior direito);
-> - Efeito visual de invencibilidade/dano a partir de `player_state`;
-> - Renderização das telas de `ST_INICIO`, `ST_GAME_OVER` e `ST_WIN` a partir de `estado_atual`.
+*(Cores das mensagens de tela: `COR_TITULO_INICIO = x"3EF"`, `COR_TEXTO_GO = x"F22"` e `COR_TEXTO_WIN = x"3F5"`.)*
 
 ---
 

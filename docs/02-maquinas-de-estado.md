@@ -115,8 +115,7 @@ Além da `modulo_fsm`, outros blocos operam com lógica sequencial síncrona bem
 - **`debouncer` ([`src/debouncer.vhd`](../src/debouncer.vhd)):** para cada botão, alterna entre estado *estável* (`sync1(i) = estavel(i)`, contador zerado) e *em validação* (`cnt(i)` incrementado de `0` até `LIMITE - 1`). Somente após `20 ms` contínuos sem oscilação o novo valor é confirmado em `decb_limpo(i)`.
 - **`vga_sync` ([`src/vga_sync.vhd`](../src/vga_sync.vhd)):** percorre ciclicamente as 4 fases horizontais (*Display* `0..639`, *Front Porch* `640..655`, *Sync* `656..751`, *Back Porch* `752..799`) e verticais (*Display* `0..479`, *Front Porch* `480..489`, *Sync* `490..491`, *Back Porch* `492..524`), disparando `frame_tick` no encerramento de cada ciclo completo.
 - **`modulo_moedas` e `modulo_inimigos`:** cada slot (`0..3`) alterna entre inativo (`active_reg(i) = '0'`) e ativo (`active_reg(i) = '1'`), controlado por temporizadores de nascimento (`SPAWN_FRAMES`) e eventos de colisão (coleta, `coins_kill`, colisão entre inimigos ou `player_hit`). No `modulo_inimigos`, o registrador `acc` (`0..2`) implementa um ciclo de 3 estados para a velocidade fracionária `2/3` (`passo` = `2, 3, 3` pixels).
-
-> **[PENDENTE — Seção 2 da Checklist]:** caso algum módulo de interface gráfica ou animação (ex.: contador de piscada da invencibilidade ou animação de explosão em `PLAYER_MORTO`) seja adicionado ao `gerador_grafico.vhd`, documentar seu funcionamento/FSM nesta seção.
+- **`gerador_grafico` (`proc_blink` em [`src/gerador_grafico.vhd`](../src/gerador_grafico.vhd)):** contador sequencial `blink_cnt` de 3 bits (`0..7`) mantido em `"000"` fora da invencibilidade e incrementado a cada `frame_tick` enquanto `player_state = PLAYER_INVENCIVEL`. O bit mais significativo `blink_cnt(2)` alterna a visibilidade do sprite da nave em ciclos de 4 quadros visível e 4 quadros oculto (~`7,5 Hz` a 60 Hz).
 
 ---
 
